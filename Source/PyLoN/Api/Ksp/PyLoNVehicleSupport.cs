@@ -516,6 +516,7 @@ namespace PyLoN
                     previousLeaseId != control.Authority.LeaseId;
                 if (ownerChanged)
                 {
+                    DeploymentJournal.Mark("lease_acquired", command.controllerId, command.sequence);
                     StopAllVehicleControl();
                 }
 
@@ -538,6 +539,8 @@ namespace PyLoN
             {
                 StopAllVehicleControl();
             }
+            if (accepted && action == "release")
+                DeploymentJournal.Mark("lease_released", command.controllerId, command.sequence);
             SendControlAuthorityState(reason);
         }
 

@@ -90,6 +90,7 @@ namespace PyLoN
                 var pending = new PendingSeparation { Result = result, Module = module,
                     OriginalParts = vessel.parts.ToArray() };
                 pendingSeparations.Add(pending);
+                DeploymentJournal.Mark("separation_accepted", result.ControllerId, result.Sequence, operation);
                 try
                 {
                     var decoupler = module as ModuleDecouplerBase;
@@ -110,6 +111,7 @@ namespace PyLoN
                 // Encode under the post-action envelope. The pending receipt is
                 // repeated after the bridge has received the new session heartbeat.
                 RuntimeSession.Observe();
+                DeploymentJournal.Mark("separation_returned", result.ControllerId, result.Sequence, operation);
                 SendSeparationResult(result);
                 nextManifestTime = 0f;
                 if (actuatorTelemetry != null) actuatorTelemetry.Reset();
@@ -174,6 +176,8 @@ namespace PyLoN
             result.ActiveVesselId = RuntimeSession.VesselId;
             result.ResultingVesselIds = vessels;
             result.CompletedAt = Time.realtimeSinceStartup;
+            DeploymentJournal.Mark(success ? "separation_confirmed" : "separation_failed",
+                result.ControllerId, result.Sequence, result.OperationId);
             SendSeparationResult(result);
         }
 

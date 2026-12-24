@@ -1,8 +1,9 @@
 """Bounded opt-in KSP laboratory observations. No command path."""
 import math
 from ..laboratory import ContactWindow
+from ..deployment_packets import deployment_fields
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from pylon_interfaces.msg import StructureEntry, StructureState, PartContact
+from pylon_interfaces.msg import StructureEntry, StructureState, PartContact, DeploymentEvent, PartTransition
 
 
 def number(value):
@@ -26,6 +27,10 @@ def vector(target, values):
 def decode(packet):
     if packet['vesselId'] != packet['runtimeVesselId']:
         raise ValueError("inactive lab observation")
+    if packet["type"] == "pylon_deployment":
+        fields = deployment_fields(packet)
+        fields["changes"] = [PartTransition(**item) for item in fields["changes"]]
+        return DeploymentEvent(**fields)
     rows = packet['rows']
     if not isinstance(rows, list) or not rows or len(rows) > 1024 or not all(isinstance(r, str) for r in rows):
         raise ValueError("invalid lab rows")
@@ -62,11 +67,13 @@ class LabService:
         self.bridge = bridge
         self.outputs = {}
         self.seen = ContactWindow()
+        self.timeline = ContactWindow()
         if bridge.ground_truth_enabled:
-            for key, cls in [('structure', StructureState), ('contact', PartContact)]:
+            for key, cls in [('structure', StructureState), ('contact', PartContact),
+                             ('deployment', DeploymentEvent)]:
                 # A fixture may already have touched down before its logger joins.
                 qos = (QoSProfile(depth=128, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-                       if cls is PartContact else 10)
+                       if cls in (PartContact, DeploymentEvent) else 10)
                 self.outputs['pylon_'+key] = bridge.create_publisher(cls, bridge.topic_prefix+'/lab/'+key, qos)
 
     def publish(self, packet):
@@ -76,7 +83,10 @@ class LabService:
             m = decode(packet)
             m.header.frame_id = 'base_link'
             m.header.stamp = self.bridge.flight.stamp_for_universal_time(m.universal_time)
-            if packet['type'] == 'pylon_contact' and 'contactSequence' in packet:
+            if packet["type"] == "pylon_deployment":
+                self.timeline.publish_once(m.runtime_instance, m.run_id, m.event_sequence,
+                                           self.outputs[packet["type"]].publish, m)
+            elif packet['type'] == 'pylon_contact' and 'contactSequence' in packet:
                 seq = unsigned(packet['contactSequence'], 64)
                 self.seen.publish_once(m.runtime_instance, m.runtime_epoch, seq, self.outputs[packet['type']].publish, m)
             else:

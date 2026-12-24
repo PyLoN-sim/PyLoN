@@ -231,6 +231,7 @@ class PyLoNBridge(Node):
             "pylon_part_thermal_state": self.health.publish_thermal,
             "pylon_structure": self.lab.publish,
             "pylon_contact": self.lab.publish,
+            "pylon_deployment": self.lab.publish,
             "pylon_control_snapshot": self.snapshot.publish,
             "pylon_separation_result": self.separation_results.publish_result,
             "pylon_nearby_vessels": self.vehicle_state.publish_nearby_vessels,

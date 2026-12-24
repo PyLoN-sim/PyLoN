@@ -23,6 +23,7 @@ namespace PyLoN
         string trial;
         int partCount;
         ContactRecorder contacts;
+        bool tracing;
         float recordUntil;
         string instance;
         bool frozen;
@@ -75,13 +76,16 @@ namespace PyLoN
         void FixedUpdate()
         {
             if (frozen && remaining > 0 && --remaining == 0) Time.timeScale = 0f;
-            if (contacts == null) return;
-            if (Time.realtimeSinceStartup > recordUntil) CloseRecorder();
-            else contacts.Sample();
+            if (contacts == null && !tracing) return;
+            if (Time.realtimeSinceStartup > recordUntil) { CloseRecorder(); return; }
+            if (contacts != null) contacts.Sample();
+            if (tracing) DeploymentJournal.Sample();
         }
 
         void CloseRecorder()
         {
+            if (tracing) DeploymentJournal.Close();
+            tracing = false;
             if (contacts != null) contacts.Close();
             contacts = null;
         }
@@ -243,11 +247,28 @@ namespace PyLoN
             try { LabFault.Arm(v, Path.ChangeExtension(init, ".fault")); }
             catch (Exception ex) { Debug.LogError("[PyLoNLab] " + ex); yield break; }
             recordUntil = Time.realtimeSinceStartup + 600;
-            if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonContacts"))
-                contacts = new ContactRecorder(FlightGlobals.ActiveVessel, Path.Combine(directory, trial));
-            Survey(FlightGlobals.ActiveVessel);
-            File.WriteAllText(Path.Combine(directory, trial + ".ready"), instance);
-            Debug.Log("[PyLoNLab] Ready " + trial);
+            try
+            {
+                if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonContacts"))
+                    contacts = new ContactRecorder(FlightGlobals.ActiveVessel, Path.Combine(directory, trial));
+                if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonTimeline"))
+                {
+                    RuntimeSession.Observe();
+                    DeploymentJournal.Open(FlightGlobals.ActiveVessel, Path.Combine(directory, trial),
+                        trial.Substring(0, trial.IndexOf('_')));
+                    tracing = true;
+                }
+                Survey(FlightGlobals.ActiveVessel);
+                string ready = Path.Combine(directory, trial + ".ready");
+                File.WriteAllText(ready + ".tmp", instance);
+                File.Move(ready + ".tmp", ready);
+                Debug.Log("[PyLoNLab] Ready " + trial);
+            }
+            catch (Exception ex)
+            {
+                CloseRecorder();
+                Debug.LogError("[PyLoNLab] Recorder initialization failed: " + ex);
+            }
         }
 
         // Evaluator-only terrain reference, isolated from ROS control.

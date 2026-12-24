@@ -49,7 +49,7 @@ balances = resource_delta(pre_split, post_split, separation=receipt)
 
 `model.channels` gives the ordered (kind, persistent part, key) column IDs. Recompute after any geometry or session change. The matrix is per newton at each transform. Shared engines and stock RCS groups constrain which outputs can actually be commanded. The support hull is a projection onto the body XY plane. It omits landing legs and needs at least three noncollinear points for an area. Resource changes separate the net drop at retained parts, the last amount on removed parts and the initial amount on added parts. Changes include transfers, consumption and generation between samples. A controller must never use this helper to confer ownership.
 
-Mission 2 used the file queue, speed commands, engine and separation batches, LiDAR and the typed lab stream. Separate KSP tests exercised all seven ROS experiment operations, five steps at 1×, timed engine, wheel and LiDAR suppression, RCS disable, wheel effort modes and the explicit zero cap. The wheel effort checks used unloaded wheels and confirmed the applied input. They do not measure ground traction. Independent motor actuation and multiple concurrent instances require further integration tests.
+Mission 2 used the file queue, speed commands, engine and separation batches, LiDAR and the typed lab stream. Separate KSP tests exercised all seven ROS experiment operations, five steps at 1×, timed engine, wheel and LiDAR suppression, RCS disable, wheel effort modes and the explicit zero cap. The wheel effort checks used unloaded wheels and confirmed the applied input. They do not measure ground traction. The same licensed game was also exercised in two independent copies with separate queues, ports, Docker networks and DDS domains, exchanging the assignment of four restored rover fixtures between workers. Independent motor actuation still needs a dedicated integration test.
 
 ## Verifying the retained side of a cut
 
@@ -83,3 +83,38 @@ check_workers(pool)
 ```
 
 Launch the game in `worker.game` with `worker.ksp_args()` and the bridge with `worker.bridge_args(command_host)`. Set `ROS_DOMAIN_ID` to `worker.domain` for that bridge and all its consumers. Identical local TF frame names and clocks are safe only in separate graphs. `worker.load(label)` returns a fresh marker path and the process UUID. Pass that UUID as `instance=` on every later restore and require the same value from live telemetry. A marker alone does not authorize control. Never resume a timed-out request by replacing queue files. Archive the session and verify the environment before resuming a plan.
+
+## Deployment timeline
+
+Add `-pylonTimeline` to `-pylonExperiment` or use `worker.ksp_args(timeline=True)`.
+This is independent of `-pylonContacts`. The loader writes a unique
+`*_deployment.jsonl` and emits `/ksp_vessel/lab/deployment` (DeploymentEvent).
+The restored fixture's UTC token, the part of the ready filename before the first
+underscore, identifies the run. Correlate by runtime instance, run ID and event
+sequence. A new restore of the same vessel starts a new run. No lease token is
+logged. Timeline data is observational only. Never use it to grant authority.
+
+* `initial_parts` lists the original part IDs, parents and vessels. Each
+  `parts_changed` entry records a change of parent, vessel or presence, including
+  changes on the detached side. Lists longer than 128 are split across entries.
+  Only the original parts are followed. A missing Unity reference or empty vessel
+  ID does not establish breakage, cause, or the absence of later changes.
+* `separation_accepted` precedes the stock separation call. `separation_returned`
+  follows its return and a session update. `separation_confirmed` or
+  `separation_failed` records the operation result. A return alone cannot establish
+  physical separation. Verify the receipt and part tree.
+* `lease_acquired` and `lease_released` refer to accepted ownership changes and
+  explicit releases. `first_batch` marks the first accepted batch after acquisition.
+  It does not measure motor output. A snapshot can observe control later.
+* `physics_step` is the FixedUpdate counter at observation. `universal_time` is KSP
+  UT in seconds, `realtime` is the Unity process clock in seconds. Parts are sampled
+  in FixedUpdate. Several events can share a tick. For each cut, compare the
+  operation ID, controller ID and sequence, then check the first changed tree
+  against the resulting craft. Do not infer sub-tick order from equal timestamps.
+
+The event's immutable identity belongs to the observation. The transport can
+retry through the next epoch of that same active vessel. The bridge checks both
+identities and deduplicates by process, run and sequence. Transient-local history
+is limited to 128 events. If control or recording ends before a late collision,
+the KSP journal may contain more transitions. Inspect both journals and compare
+observation windows. No delivery guarantee is implied.

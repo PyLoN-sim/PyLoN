@@ -36,8 +36,9 @@ class Worker:
     def saves(self):
         return self.game / "saves" / "PyLoNLab"
 
-    def ksp_args(self):
-        return ["-pylonExperiment", "-pylonContacts", f"-pylon-statePort={self.state}",
+    def ksp_args(self, *, timeline=False):
+        return ["-pylonExperiment", "-pylonContacts", *(["-pylonTimeline"] if timeline else []),
+                f"-pylon-statePort={self.state}",
                 f"-pylon-commandPort={self.command}", "-screen-fullscreen", "0",
                 "-screen-width", "800", "-screen-height", "600", "-logFile", str(self.output / "Player.log")]
 

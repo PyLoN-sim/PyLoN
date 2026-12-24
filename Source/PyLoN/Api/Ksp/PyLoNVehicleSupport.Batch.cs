@@ -55,6 +55,7 @@ namespace PyLoN
                 else RestoreSasState();
                 SendControlAuthorityState("lease_renewed");
             }
+            DeploymentJournal.Mark("first_batch", batch.controllerId, batch.sequence);
             applyingControlBatch = true;
             try
             {

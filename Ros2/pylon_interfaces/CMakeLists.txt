@@ -10,6 +10,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/StructureEntry.msg"
   "msg/StructureState.msg"
   "msg/PartContact.msg"
+  "msg/PartTransition.msg"
+  "msg/DeploymentEvent.msg"
   "msg/StarTrackerState.msg"
   "msg/WheelCommand.msg"
   "msg/WheelState.msg"
