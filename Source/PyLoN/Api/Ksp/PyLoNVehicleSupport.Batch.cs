@@ -9,7 +9,8 @@ namespace PyLoN
     {
         public string type, vesselId, controllerId, leaseId;
         public int version;
-        public long sequence;
+        public long sequence, targetStep;
+        public double observedRealtime;
         public bool renewLease, suppressSas, hasFlight, hasSeparation;
         public double leaseDurationSeconds;
         public string flightJson, separationJson;
@@ -34,23 +35,23 @@ namespace PyLoN
                 sequence, stream, out reason);
         }
 
-        private void ApplyControlBatch(PyLoNControlBatch batch)
+        internal bool ApplyControlBatch(PyLoNControlBatch batch)
         {
             if (batch == null || control == null || !TargetsActiveVessel(batch.vesselId) ||
-                !ValidControlBatch(batch)) return;
+                !ValidControlBatch(batch)) return false;
             string reason;
             if (!control.Authority.AcceptCommand(batch.controllerId, batch.leaseId,
                 Time.realtimeSinceStartup, batch.sequence, "batch", out reason))
             {
                 SendControlAuthorityState(reason);
-                return;
+                return false;
             }
             // One datagram, one main-thread callback. All values are validated
             // first. Separation goes last because it can invalidate the epoch.
             if (batch.renewLease)
             {
                 if (!control.Authority.RenewAcceptedCommand(batch.controllerId, batch.leaseId,
-                    Time.realtimeSinceStartup, batch.leaseDurationSeconds, batch.suppressSas)) return;
+                    Time.realtimeSinceStartup, batch.leaseDurationSeconds, batch.suppressSas)) return false;
                 if (batch.suppressSas) AcquireSasOverride();
                 else RestoreSasState();
                 SendControlAuthorityState("lease_renewed");
@@ -70,6 +71,7 @@ namespace PyLoN
                 if (batch.hasSeparation) ApplyActuatorCommand(batch.separation);
             }
             finally { applyingControlBatch = false; }
+            return true;
         }
 
         private static bool ValidControlBatch(PyLoNControlBatch batch)

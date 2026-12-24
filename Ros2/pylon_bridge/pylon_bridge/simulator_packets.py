@@ -124,3 +124,28 @@ class SimulatorTracker:
         self.latest = replace(self.latest, communication_alive=False, state=STALE,
                               simulation_advancing=False, heartbeat_age_sec=age)
         return self.latest
+
+
+def timing_fields(previous, current, prior_count=None, count=None):
+    """Measure clock progress between adjacent accepted KSP heartbeats only."""
+    if (previous is None or current is None or previous.identity != current.identity or
+            not current.communication_alive or not previous.communication_alive or
+            current.realtime_since_startup <= previous.realtime_since_startup or
+            current.universal_time < previous.universal_time or
+            current.physics_step < previous.physics_step or
+            current.observation_sequence <= previous.observation_sequence):
+        return None
+    ds = current.universal_time - previous.universal_time
+    dw = current.realtime_since_startup - previous.realtime_since_startup
+    factor = ds / dw
+    if not math.isfinite(factor):
+        return None
+    valid = type(prior_count) is int and type(count) is int and 0 < prior_count < count < 2**63
+    return dict(runtime_instance=current.runtime_instance, runtime_generation=current.runtime_generation,
+                runtime_epoch=current.runtime_epoch, vessel_id=current.vessel_id, paused=current.paused,
+                physics_step=current.physics_step, observation_sequence=current.observation_sequence,
+                universal_time=current.universal_time, delta_sim_sec=ds, delta_wall_sec=dw,
+                real_time_factor=factor, delta_steps=current.physics_step-previous.physics_step,
+                delta_frames=current.observation_sequence-previous.observation_sequence,
+                managed_bytes=current.managed_bytes, heartbeat_counter_valid=valid,
+                missing_heartbeats=count-prior_count-1 if valid else 0)

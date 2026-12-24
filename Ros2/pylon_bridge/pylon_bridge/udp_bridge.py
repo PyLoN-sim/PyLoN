@@ -242,6 +242,8 @@ class PyLoNBridge(Node):
             "pylon_docking_port_state": self.vehicle_state.publish_docking_port_state,
         }.items():
             self.packet_handlers[packet_type] = lambda packet, address, handler=handler: handler(packet)
+        if getattr(args, "experiment_dir", None):
+            self.packet_handlers["pylon_step_result"] = self.experiment.publish_step
         self.joint_state_publisher = self.create_publisher(
             JointState, args.joint_states_topic, 10
         )

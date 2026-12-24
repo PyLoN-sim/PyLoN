@@ -12,7 +12,7 @@ namespace PyLoN
 {
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     [DefaultExecutionOrder(2000)]
-    public sealed class FixtureLoader : MonoBehaviour
+    public sealed partial class FixtureLoader : MonoBehaviour
     {
         const string Folder = "PyLoNLab";
         static readonly Regex Name = new Regex(@"\ALab-[A-Za-z0-9_-]{1,50}\z");
@@ -31,6 +31,7 @@ namespace PyLoN
 
         void ReleaseTime()
         {
+            RestoreStepCap();
             if (frozen && !FlightDriver.Pause && Time.timeScale == 0f) Time.timeScale = 1f;
             remaining = 0;
             frozen = false;
@@ -90,7 +91,7 @@ namespace PyLoN
             contacts = null;
         }
 
-        void OnDestroy() { if (directory != null) LabFault.Clear(); ReleaseTime(); CloseRecorder(); }
+        void OnDestroy() { if (stepOwner == this) stepOwner = null; if (directory != null) LabFault.Clear(); ReleaseTime(); CloseRecorder(); }
 
         void Awake()
         {
@@ -102,6 +103,8 @@ namespace PyLoN
             directory = Path.Combine(KSPUtil.ApplicationRootPath, "PluginData", "PyLoNLab");
             Directory.CreateDirectory(directory);
             Catalog();
+            if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonStepControl"))
+                stepOwner = this;
             instance = RuntimeSession.InstanceId;
             DontDestroyOnLoad(gameObject);
             nextCheck = Time.realtimeSinceStartup + 3;
@@ -114,6 +117,11 @@ namespace PyLoN
         // Unity's normal scene teardown before the end of this frame.
         void LateUpdate()
         {
+            if (pulse != null)
+            {
+                ObserveStep();
+                return;
+            }
             if (busy || Time.realtimeSinceStartup < nextCheck) return;
             nextCheck = Time.realtimeSinceStartup + 0.2f;
             try
@@ -246,6 +254,7 @@ namespace PyLoN
             busy = false;
             try { LabFault.Arm(v, Path.ChangeExtension(init, ".fault")); }
             catch (Exception ex) { Debug.LogError("[PyLoNLab] " + ex); yield break; }
+            stepVessel = v;
             recordUntil = Time.realtimeSinceStartup + 600;
             try
             {

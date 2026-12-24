@@ -331,6 +331,7 @@ namespace PyLoN
                 (envelope.type != "pylon_body_wrench_command" &&
                  envelope.type != "pylon_flight_control_command" &&
                  envelope.type != "pylon_control_batch" &&
+                 envelope.type != "pylon_step_batch" &&
                  envelope.type != "pylon_separation_query" &&
                  envelope.type != "pylon_actuator_command" &&
                  envelope.type != "pylon_control_authority_command"))
@@ -347,7 +348,7 @@ namespace PyLoN
                 {
                     instance.QuerySeparationOperation(JsonUtility.FromJson<PyLoNSeparationQuery>(json));
                 }
-                else if (envelope.type == "pylon_control_batch")
+                else if (envelope.type == "pylon_control_batch" || envelope.type == "pylon_step_batch")
                 {
                     var batch = JsonUtility.FromJson<PyLoNControlBatch>(json);
                     if (batch == null || batch.engineJson == null || batch.engineJson.Length > 16) return true;
@@ -364,7 +365,10 @@ namespace PyLoN
                         value => JsonUtility.FromJson<PyLoNMotorCommand>(value));
                     if (batch.hasFlight) batch.flight = JsonUtility.FromJson<PyLoNFlightControlCommand>(batch.flightJson);
                     if (batch.hasSeparation) batch.separation = JsonUtility.FromJson<PyLoNActuatorCommand>(batch.separationJson);
-                    instance.ApplyControlBatch(batch);
+                    if (envelope.type == "pylon_step_batch")
+                        FixtureLoader.TryStep(instance, batch, envelope);
+                    else if (batch.targetStep == 0 && batch.observedRealtime == 0)
+                        instance.ApplyControlBatch(batch);
                 }
                 else if (envelope.type == "pylon_control_authority_command" && envelope.version == ControlProtocolVersion)
                 {
