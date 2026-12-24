@@ -31,6 +31,9 @@ namespace PyLoN
         readonly Vessel original;
         readonly HashSet<Part> parts;
         readonly List<ModuleWheelBase> wheels = new List<ModuleWheelBase>();
+        // WheelCollider rays do not produce a Unity Collision object.
+        readonly Dictionary<ModuleWheelBase, Collider> wheelPeers =
+            new Dictionary<ModuleWheelBase, Collider>();
         readonly List<PartContactProbe> probes = new List<PartContactProbe>();
         readonly StreamWriter events, motion;
         readonly StructureLog structure;
@@ -63,16 +66,23 @@ namespace PyLoN
             }
         }
 
-        internal void Hit(Part p, Collider collider, string phase, float speed, int count, Collision collision = null)
+        internal void Hit(Part p, Collider collider, string phase, float speed, int count,
+                          Collision collision = null, Vector3 point = default(Vector3),
+                          Vector3 normal = default(Vector3))
         {
             if (closed || original == null || collider == null || !parts.Contains(p)) return;
             var other = collider.GetComponentInParent<Part>();
             if (other == p) return;
-            var hit = count > 0 ? collision.GetContact(0) : default(ContactPoint);
+            if (collision != null && count > 0)
+            {
+                var hit = collision.GetContact(0);
+                point = hit.point;
+                normal = hit.normal;
+            }
             var frame = original.ReferenceTransform;
             if (frame == null) return;
-            var pos = count > 0 ? FrameConversions.WorldToBody(frame, hit.point - (Vector3)original.CurrentCoM) : Vector3.zero;
-            var n = FrameConversions.WorldToBody(frame, hit.normal);
+            var pos = count > 0 ? FrameConversions.WorldToBody(frame, point - (Vector3)original.CurrentCoM) : Vector3.zero;
+            var n = FrameConversions.WorldToBody(frame, normal);
             var kind = other == null ? "environment" : parts.Contains(other) ? "original_part" : "external_part";
             string row = string.Format(Inv, "{0:R}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:R}\t{7}\t{8:N}\t{9:N}\t{10}\t{11:R}\t{12:R}\t{13:R}\t{14:R}\t{15:R}\t{16:R}\t{17:R}\t{18}",
                 Planetarium.GetUniversalTime(), phase, p.persistentId, other == null ? 0u : other.persistentId,
@@ -98,7 +108,13 @@ namespace PyLoN
                 var state = w.Wheel.currentState;
                 var collider = state.grounded ? state.hit.collider : null;
                 var peer = collider == null ? null : collider.GetComponentInParent<Part>();
-                if (peer != null) Hit(p, collider, "wheel_hit", 0, 1);
+                Collider previous;
+                wheelPeers.TryGetValue(w, out previous);
+                if (previous != collider && previous != null)
+                    Hit(p, previous, "wheel_exit", 0, 0);
+                if (collider != null && (peer != null || previous != collider))
+                    Hit(p, collider, "wheel_hit", 0, 1, null, state.hit.point, state.hit.normal);
+                wheelPeers[w] = collider;
                 Vector3 arm = p.transform.position - (Vector3)original.CurrentCoM;
                 motion.WriteLine(string.Format(Inv, "{0:R}\t{1}\t{2}\t{3:R}\t{4:R}\t{5:R}\t{6}\t{7}",
                     ut, p.persistentId, original.parts.Contains(p) ? 1 : 0,

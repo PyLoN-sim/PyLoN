@@ -63,6 +63,18 @@ namespace PyLoN
                 }
                 foreach (PartModule mod in p.Modules)
                 {
+                    var wheel = mod as ModuleWheelBase;
+                    if (wheel != null && wheel.Wheel != null && wheel.Wheel.currentState != null &&
+                        wheel.Wheel.currentState.grounded)
+                    {
+                        var hit = wheel.Wheel.currentState.hit;
+                        if (hit.collider != null)
+                        {
+                            var peer = hit.collider.GetComponentInParent<Part>();
+                            Row(p, "wheel_contact", peer == null ? "0" : peer.persistentId.ToString(Inv),
+                                B(hit.point - com), B(hit.normal), 1000 * hit.force, 0);
+                        }
+                    }
                     var e = mod as ModuleEngines;
                     if (e != null && e.thrustTransforms != null)
                     {
@@ -70,7 +82,7 @@ namespace PyLoN
                         for (int i=0;i<n;i++)
                         {
                             var t = e.thrustTransforms[i];
-                            if (t != null) Row(p, "engine", i.ToString(), B(t.position-com), B(-t.forward), 1000*e.GetCurrentThrust()/n, 1000*e.GetMaxThrust()/n);
+                            if (t != null) Row(p, "engine", PyLoNActuatorNames.ModuleIndex(p, e).ToString(Inv) + "/" + i.ToString(Inv), B(t.position-com), B(-t.forward), 1000*e.GetCurrentThrust()/n, 1000*e.GetMaxThrust()/n);
                         }
                     }
                     var m = mod as ModuleRCS;
@@ -79,7 +91,7 @@ namespace PyLoN
                     {
                         var t = m.thrusterTransforms[i];
                         var force = m.thrustForces != null && i<m.thrustForces.Length ? Mathf.Abs(m.thrustForces[i])*1000 : 0;
-                        if (t != null) Row(p, "rcs", i.ToString(), B(t.position-com), B(m.useZaxis ? -t.forward : -t.up), force, m.thrusterPower*1000);
+                        if (t != null) Row(p, "rcs", PyLoNActuatorNames.ModuleIndex(p, m).ToString(Inv) + "/" + i.ToString(Inv), B(t.position-com), B(m.useZaxis ? -t.forward : -t.up), force, m.thrusterPower*1000);
                     }
                 }
             }
