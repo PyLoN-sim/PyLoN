@@ -118,3 +118,50 @@ identities and deduplicates by process, run and sequence. Transient-local histor
 is limited to 128 events. If control or recording ends before a late collision,
 the KSP journal may contain more transitions. Inspect both journals and compare
 observation windows. No delivery guarantee is implied.
+
+## Clock diagnostics and single-step control
+
+With `--publish-clock` the bridge also publishes `/ksp_vessel/simulator/timing`
+(`SimulatorTiming`). Each sample compares two accepted heartbeats in the same
+live session. Match `observation_sequence` to `SimulatorState`. The factor is
+the UT increment divided by the elapsed Unity real time in seconds. A fully
+paused interval has a factor of zero. A sample can span more than one physics
+tick or render frame. Do not interpret it as a network latency or a physics
+callback duration. A gap in the publisher's counter is reported only when
+`heartbeat_counter_valid` is set. This counts skipped heartbeat numbers at the
+bridge and cannot establish the cause of a gap or loss on other topics.
+
+For one command at a time, launch the isolated game with both
+`-pylonExperiment -pylonStepControl` and the bridge with
+`--experiment-dir /queue/PyLoNLab --publish-clock`. Use only one writer for
+commands and experiment requests. Use a steady clock for the client deadline.
+
+1. Load a sandbox fixture and verify the original active vessel, fresh telemetry
+   and lease at normal speed. Send `PAUSE` through the experiment service. Wait
+   for a paused heartbeat with control available and a matching snapshot. KSP's
+   pause menu, time warp and an active step are incompatible with a new request.
+2. Send a `StepBatch` to `/ksp_vessel/lab/step/batch`. Copy the instance, epoch,
+   generation and `realtime_since_startup` into the request's identity fields
+   and `observed_realtime`. Set `target_step` to `physics_step + 1`. The sample
+   must be at most 250 ms old on receipt by the game. Include the owned
+   `ControlBatch` with a new sequence, a lease renewal of 0.3–10 s and at least
+   one output. Output watchdogs must be 0.2–1 s. Separation is forbidden.
+3. Wait for a matching `/ksp_vessel/lab/step/result` (`StepResult`). Check the
+   session, vessel, controller, sequence, before and target counters and UT.
+   `dispatched` means PyLoN staged the batch before advancing. `completed` also
+   requires the requested one-tick increment, increasing UT, the same lease and
+   a completion check within 180 ms. The loader temporarily limits Unity
+   catch-up to one fixed interval and restores the previous cap. The actual
+   counters remain authoritative.
+4. Confirm the paused state again and inspect actuator feedback at the reported
+   step before sending another request. The result cannot establish when a
+   stock actuator physically responded. Stop the outputs, release the lease
+   and verify `RESUME` on exit. Pausing does not suspend expiry.
+
+A rejection such as `not_next_step`, `stale_observation` or `batch_rejected`
+does not release a tick. On `lost_lease`, `wall_timeout` or `step_mismatch` a
+command may already have run. Invalid identities, malformed requests, a
+disabled interface or lost UDP packets may produce no result. Stop on a
+missing or mismatched receipt, check the simulator and re-establish the
+session before proceeding. Never retry blindly or combine a pending batch
+with `ADVANCE`, `RESUME` or a second control source.
