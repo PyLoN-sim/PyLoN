@@ -15,6 +15,7 @@ from pylon_interfaces.msg import FlightState, FlightControlCommand, ControlBatch
 from .services.simulator import SimulatorService
 from .services.health import HealthService
 from .services.snapshot import SnapshotService
+from .services.lab import LabService
 from .services.separation_results import SeparationResultsService
 import rclpy
 from geometry_msgs.msg import AccelStamped, PoseStamped, TwistStamped, Vector3Stamped
@@ -91,6 +92,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--command-host", default="127.0.0.1")
     parser.add_argument("--command-port", type=int, default=49011)
+    parser.add_argument("--experiment-dir", help="Opt in to a local PyLoNLab queue on a trusted ROS domain")
     parser.add_argument("--publish-clock", action="store_true", help="Use raw KSP UT for /clock and sensor stamps")
     parser.add_argument("--joint-states-topic", default="/ksp_vessel/joint_states")
     parser.add_argument("--diagnostics-topic", default="/pylon/diagnostics")
@@ -160,6 +162,10 @@ class PyLoNBridge(Node):
         self.simulator = SimulatorService(self)
         self.health = HealthService(self)
         self.snapshot = SnapshotService(self)
+        self.lab = LabService(self)
+        if getattr(args, "experiment_dir", None):
+            from .services.experiment import ExperimentService
+            self.experiment = ExperimentService(self, args.experiment_dir)
         self.actuators_prefix = "/" + args.actuators_prefix.strip("/")
         self.separation_results = SeparationResultsService(self)
         self.sensor_publishers: Dict[str, Any] = {}
@@ -223,6 +229,8 @@ class PyLoNBridge(Node):
             "pylon_flight_state": self.vehicle_state.publish_flight_state,
             "pylon_vehicle_health": self.health.publish_power,
             "pylon_part_thermal_state": self.health.publish_thermal,
+            "pylon_structure": self.lab.publish,
+            "pylon_contact": self.lab.publish,
             "pylon_control_snapshot": self.snapshot.publish,
             "pylon_separation_result": self.separation_results.publish_result,
             "pylon_nearby_vessels": self.vehicle_state.publish_nearby_vessels,
@@ -305,8 +313,10 @@ class PyLoNBridge(Node):
         self.imu_publisher = self.create_publisher(
             Imu, f"{self.topic_prefix}/imu/data_raw", state_qos
         )
-        self.timer = self.create_timer(0.001, self.poll_udp)
-        self.cleanup_timer = self.create_timer(0.25, self.remove_stale_state)
+        from rclpy.clock import Clock, ClockType
+        self.steadiness = Clock(clock_type=ClockType.STEADY_TIME)
+        self.timer = self.create_timer(0.001, self.poll_udp, clock=self.steadiness)
+        self.cleanup_timer = self.create_timer(0.25, self.remove_stale_state, clock=self.steadiness)
         tf_rate = max(0.5, min(float(args.model_tf_rate), 60.0))
         self.model_tf_timer = self.create_timer(1.0 / tf_rate, self.model.publish_model_transforms)
         self.status_publisher.publish(String(data="listening"))

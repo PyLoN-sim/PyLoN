@@ -48,6 +48,10 @@ namespace PyLoN
             AppendString(b, "vesselId", ActiveVesselId());
             AppendNumber(b, "observationSequence", Time.frameCount);
             AppendNumber(b, "physicsStep", PyLoNSessionPublisher.Step);
+            var motors = new List<string>();
+            foreach (var motor in parts.Get<IPyLoNMotor>())
+                if (motor.MotorPart.vessel == vessel) motors.Add(motor.BuildStatePacket());
+            Prefix(b, "motors", false); b.Append('[').Append(string.Join(",", motors.ToArray())).Append(']');
             Prefix(b, "flight", false); b.Append(snapshotFlight);
             Prefix(b, "engines", false); b.Append('[').Append(string.Join(",", snapshotEngines.ToArray())).Append(']');
             Prefix(b, "rcs", false); b.Append('[').Append(string.Join(",", snapshotRcs.ToArray())).Append(']');

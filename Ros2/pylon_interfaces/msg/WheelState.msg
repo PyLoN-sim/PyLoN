@@ -22,3 +22,9 @@ bool steering_enabled
 float64 max_steering_angle
 geometry_msgs/Point body_min
 geometry_msgs/Point body_max
+uint64 applied_sequence
+float64 applied_drive_input
+float64 applied_torque_limit
+float64 normal_force
+float64 forward_slip
+float64 sideways_slip

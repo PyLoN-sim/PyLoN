@@ -121,6 +121,7 @@ namespace PyLoN
         private sealed class WheelOverride
         {
             public bool Enabled;
+            public long Sequence, AppliedSequence;
             public float TargetAngularVelocity, Effort;
             public int DriveMode;
             public bool ExplicitLimit;
@@ -358,6 +359,9 @@ namespace PyLoN
                         value => JsonUtility.FromJson<PyLoNActuatorCommand>(value));
                     batch.rcs = Array.ConvertAll(batch.rcsJson ?? new string[0],
                         value => JsonUtility.FromJson<PyLoNActuatorCommand>(value));
+                    if ((batch.motorJson?.Length ?? 0) > 32) return true;
+                    batch.motors = Array.ConvertAll(batch.motorJson ?? new string[0],
+                        value => JsonUtility.FromJson<PyLoNMotorCommand>(value));
                     if (batch.hasFlight) batch.flight = JsonUtility.FromJson<PyLoNFlightControlCommand>(batch.flightJson);
                     if (batch.hasSeparation) batch.separation = JsonUtility.FromJson<PyLoNActuatorCommand>(batch.separationJson);
                     instance.ApplyControlBatch(batch);
@@ -640,7 +644,7 @@ namespace PyLoN
                     {
                         Enabled = command.enabled,
                         Brake = (float)command.brake,
-                        DriveMode = command.driveMode, Effort = (float)command.driveEffort, ExplicitLimit = command.explicitLimit,
+                        Sequence = command.sequence, DriveMode = command.driveMode, Effort = (float)command.driveEffort, ExplicitLimit = command.explicitLimit,
                         TargetAngularVelocity = (float)command.targetAngularVelocity,
                         SteeringAngleDegrees = (float)(command.steeringAngle * Mathf.Rad2Deg),
                         MaxDriveTorque = Mathf.Max(
@@ -1175,7 +1179,7 @@ namespace PyLoN
                 engine.independentThrottle = true;
                 var max = Mathf.Max(0.001f, engine.GetMaxThrust());
                 engine.independentThrottlePercentage = direct.Enabled
-                    ? Mathf.Clamp01(direct.TargetThrust / max) * 100f
+                    ? Mathf.Clamp01(direct.TargetThrust / max) * 100f * LabFault.Gain(engine.part, "engine")
                     : 0f;
             }
             foreach (var rcs in parts.Get<ModuleRCS>())
@@ -1197,6 +1201,12 @@ namespace PyLoN
                     ? Mathf.Clamp01(direct.ThrustLimit / rcs.thrusterPower) * 100f
                     : 0f;
             }
+        }
+
+        internal static long WheelSequence(string name)
+        {
+            WheelOverride w;
+            return instance != null && instance.wheelOverrides.TryGetValue(name, out w) ? w.AppliedSequence : 0;
         }
 
         private void ApplyDirectWheelCommands()
@@ -1228,6 +1238,7 @@ namespace PyLoN
                 if (motor != null) motor.motorEnabled = direct.Enabled;
                 // Normal commands release the parking group. Timeout/release
                 // explicitly leaves it engaged until another command or player.
+                direct.AppliedSequence = direct.Sequence;
                 if (direct.Brake <= 0f) vessel.ActionGroups.SetGroup(KSPActionGroup.Brakes, false);
                 var brakes = wheelBase.part.FindModuleImplementing<ModuleWheelBrakes>();
                 if (brakes != null) brakes.brakeInput = direct.Brake;
@@ -1249,6 +1260,7 @@ namespace PyLoN
                     controller.driveInput = controller.maxDriveTorque <= 0f ? 0f :
                         Mathf.Clamp(torque * NewtonsToKspForceUnit / controller.maxDriveTorque, -1f, 1f);
                 }
+                controller.driveInput *= LabFault.Gain(wheelBase.part, "wheel");
                 controller.steerInput = controller.maxSteerAngle > 0.001f
                     ? Mathf.Clamp(direct.SteeringAngleDegrees / controller.maxSteerAngle, -1f, 1f)
                     : 0f;

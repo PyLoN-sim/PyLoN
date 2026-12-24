@@ -102,6 +102,11 @@ namespace PyLoN {
             AppendBoolean(builder, "enabled", motor != null && motor.motorEnabled);
             AppendWheelGeometry(builder, wheelBase);
             AppendBoolean(builder, "grounded", state.grounded);
+            AppendNumber(builder, "appliedSequence", PyLoNVehicleManager.WheelSequence(name));
+            AppendNumber(builder, "driveInput", controller.driveInput);
+            AppendNumber(builder, "normalForce", state.grounded ? state.hit.force * KspForceUnitInNewtons : 0);
+            AppendNumber(builder, "forwardSlip", state.grounded ? state.hit.forwardSlip : 0);
+            AppendNumber(builder, "sidewaysSlip", state.grounded ? state.hit.sidewaysSlip : 0);
             AppendNumber(builder, "angularPosition", controller.wheelCollider == null ? 0f : controller.wheelCollider.angularPosition);
             AppendNumber(builder, "angularVelocity", state.angularVelocity);
             AppendNumber(builder, "steeringAngle", state.steerAngle * Mathf.Deg2Rad);

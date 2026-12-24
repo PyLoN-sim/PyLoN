@@ -19,6 +19,15 @@ namespace PyLoN
         public static int CommandPort { get { return Port("commandPort", 49011); } }
         private static int Port(string key, int fallback)
         {
+            string prefix = "-pylon-" + key + "=";
+            foreach (var arg in Environment.GetCommandLineArgs())
+                if (arg.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    int port;
+                    if (!int.TryParse(arg.Substring(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out port) ||
+                        port < 1024 || port > 65535) throw new InvalidOperationException("Invalid port override");
+                    return port;
+                }
             var node = Node;
             if (node == null || !node.HasValue(key)) return fallback;
             int value;

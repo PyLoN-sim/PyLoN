@@ -13,7 +13,7 @@ class SimulatorService:
     def __init__(self, bridge):
         self.bridge = bridge
         self.clock_pub = None
-        if getattr(bridge.args, 'publish_clock', False):
+        if getattr(getattr(bridge, 'args', None), 'publish_clock', False):
             from rosgraph_msgs.msg import Clock
             self.clock_pub = bridge.create_publisher(Clock, '/clock', 1)
         self.tracker = SimulatorTracker()

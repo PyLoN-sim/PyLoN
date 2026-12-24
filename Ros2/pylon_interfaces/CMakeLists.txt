@@ -7,6 +7,9 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/StructureEntry.msg"
+  "msg/StructureState.msg"
+  "msg/PartContact.msg"
   "msg/StarTrackerState.msg"
   "msg/WheelCommand.msg"
   "msg/WheelState.msg"
@@ -37,6 +40,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PartThermalState.msg"
   "msg/VehicleHealth.msg"
   "msg/SeparationResult.msg"
+  "srv/Experiment.srv"
   "srv/GetSeparationResult.srv"
   DEPENDENCIES std_msgs geometry_msgs
 )

@@ -1,5 +1,7 @@
 """ROS adaptation of complete flight observations."""
 from pylon_interfaces.msg import ControlSnapshot, FlightState, EngineState, SeparationState, WheelState, RcsState
+from pylon_interfaces.msg import MotorState
+from ..motor_packets import motor_state_from_packet
 from ..observations import observation_fields, control_snapshot_from_packet
 from ..flight_packets import flight_state_from_packet, VECTORS
 from ..vehicle_packets import actuator_state_from_packet
@@ -22,12 +24,42 @@ def flight_message(packet, stamp):
     return message
 
 
+def fill_wheel_feedback(message, state):
+    message.applied_sequence = state["appliedSequence"]
+    message.applied_drive_input = state["driveInput"]
+    message.applied_torque_limit = state["maxDriveTorque"]
+    message.normal_force = state["normalForce"]
+    message.forward_slip = state["forwardSlip"]
+    message.sideways_slip = state["sidewaysSlip"]
+
+
+def motors_from_snapshot(packet, stamp):
+    motors = packet.get('motors', [])
+    if not isinstance(motors, list) or len(motors) > 256:
+        raise ValueError('invalid motors')
+    names = set()
+    for raw in motors:
+        if not isinstance(raw, dict) or raw.get('universalTime') != packet['flight']['universalTime']:
+            raise ValueError('mixed motor observation')
+        s = motor_state_from_packet(raw)
+        if s.name in names:
+            raise ValueError('duplicate motor')
+        names.add(s.name)
+        m = MotorState(id=s.name, name=s.name, motor_type=s.joint_type, enabled=s.engaged,
+                       mode={'position': 0, 'velocity': 1, 'effort': 2}[s.command_mode],
+                       position=s.position, velocity=s.velocity, effort=s.effort, current=s.current,
+                       target=s.target, powered=s.powered, locked=s.locked, command_active=s.command_active)
+        m.header.stamp, m.header.frame_id = stamp, 'base_link'
+        yield m
+
+
 def actuator_message(packet, stamp, kind):
     values = actuator_state_from_packet(packet)
     if kind in ('wheel', 'rcs'):
         state, name = values, values['name']
         if kind == "wheel":
             message = WheelState()
+            fill_wheel_feedback(message, state)
             message.header.stamp = stamp
             message.header.frame_id = "base_link"
             message.id = name
@@ -102,6 +134,7 @@ class SnapshotService:
                 return
             stamp = self.bridge.flight.stamp_for_universal_time(flight['universalTime'])
             message = ControlSnapshot(flight=flight_message(flight, stamp),
+                motors=list(motors_from_snapshot(packet, stamp)),
                 physics_step=packet.get('physicsStep', 0),
                 wheels=[actuator_message(value, stamp, 'wheel') for value in wheels],
                 rcs=[actuator_message(value, stamp, 'rcs') for value in rcs],

@@ -74,11 +74,14 @@ namespace PyLoN
             var pos = count > 0 ? FrameConversions.WorldToBody(frame, hit.point - (Vector3)original.CurrentCoM) : Vector3.zero;
             var n = FrameConversions.WorldToBody(frame, hit.normal);
             var kind = other == null ? "environment" : parts.Contains(other) ? "original_part" : "external_part";
-            events.WriteLine(string.Format(Inv, "{0:R}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:R}\t{7}\t{8:N}\t{9:N}\t{10}\t{11:R}\t{12:R}\t{13:R}\t{14:R}\t{15:R}\t{16:R}\t{17:R}\t{18}",
+            string row = string.Format(Inv, "{0:R}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:R}\t{7}\t{8:N}\t{9:N}\t{10}\t{11:R}\t{12:R}\t{13:R}\t{14:R}\t{15:R}\t{16:R}\t{17:R}\t{18}",
                 Planetarium.GetUniversalTime(), phase, p.persistentId, other == null ? 0u : other.persistentId,
                 original.parts.Contains(p) ? 1 : 0, other != null && original.parts.Contains(other) ? 1 : 0,
                 speed, count, p.vessel?.id, other?.vessel?.id, kind, pos.x, pos.y, pos.z,
-                n.x, n.y, n.z, collision == null ? 0 : collision.impulse.magnitude * 1000, PyLoNSessionPublisher.Step));
+                n.x, n.y, n.z, collision == null ? 0 : collision.impulse.magnitude * 1000, PyLoNSessionPublisher.Step);
+            events.WriteLine(row);
+            if (phase != "stay" || other != null)
+                structure.Live.Flush(original, Planetarium.GetUniversalTime(), row);
         }
 
         internal void Sample()

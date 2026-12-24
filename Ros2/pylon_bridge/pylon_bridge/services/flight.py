@@ -64,7 +64,7 @@ class FlightService:
         return self.stamp_for_universal_time(universal_time)
 
     def stamp_for_universal_time(self, universal_time: float) -> Any:
-        if getattr(self.bridge.args, "publish_clock", False) and 0 <= universal_time < 2147483647:
+        if getattr(getattr(self.bridge, "args", None), "publish_clock", False) and 0 <= universal_time < 2147483647:
             return RosTime(nanoseconds=round(universal_time * 1e9)).to_msg()
         receipt = self.bridge.get_clock().now().nanoseconds
         nanoseconds = self.bridge.runtime.simulation_clock.map_nanoseconds(universal_time, receipt)

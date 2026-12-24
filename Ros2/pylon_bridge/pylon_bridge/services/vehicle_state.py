@@ -12,7 +12,7 @@ from ..vehicle_packets import actuator_names_to_remove, actuator_manifest_from_p
 from ..domain.time_alignment import extrapolate_pose
 from pylon_interfaces.msg import FlightState
 from ..flight_packets import flight_state_from_packet, VECTORS
-from .snapshot import fill_identity
+from .snapshot import fill_identity, fill_wheel_feedback
 
 class VehicleStateService:
     """Vehicle state adapter composed by the PyLoN ROS node."""
@@ -214,6 +214,7 @@ class VehicleStateService:
         self.bridge.actuator_last_seen[name] = time.monotonic()
         if kind == "wheel":
             message = WheelState()
+            fill_wheel_feedback(message, state)
             message.header.stamp = stamp
             message.header.frame_id = "base_link"
             message.id = name

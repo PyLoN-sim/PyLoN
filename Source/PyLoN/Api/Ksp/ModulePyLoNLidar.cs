@@ -265,6 +265,7 @@ namespace PyLoN
 
         private void ScanAndSend(bool sendUdp)
         {
+            if (LabFault.Gain(part, "lidar") == 0f) return;
             NormalizeConfig();
 
             var started = Time.realtimeSinceStartup;

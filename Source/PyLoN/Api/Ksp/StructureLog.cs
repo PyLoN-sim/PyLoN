@@ -10,6 +10,7 @@ namespace PyLoN
     internal sealed class StructureLog : IDisposable
     {
         readonly StreamWriter stream;
+        internal readonly LabStream Live = new LabStream();
         double next;
         long generation = -1;
         Transform frame;
@@ -35,9 +36,11 @@ namespace PyLoN
             void Row(Part p, string kind, string key, Vector3 pos, Vector3 dir, double value, double limit)
             {
                 stream.Write(prefix);
-                stream.WriteLine(string.Format(Inv, "{0}\t{1}\t{2}\t{3}\t{4:R}\t{5:R}\t{6:R}\t{7:R}\t{8:R}\t{9:R}\t{10:R}\t{11:R}",
+                string row = string.Format(Inv, "{0}\t{1}\t{2}\t{3}\t{4:R}\t{5:R}\t{6:R}\t{7:R}\t{8:R}\t{9:R}\t{10:R}\t{11:R}",
                     kind, p.persistentId, p.parent == null ? 0u : p.parent.persistentId, key,
-                    pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, value, limit));
+                    pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, value, limit);
+                stream.WriteLine(row);
+                Live.Add(row);
             }
             Row(v.rootPart, "com", "root", B(com-v.rootPart.transform.position), Vector3.zero, v.GetTotalMass()*1000, 0);
             foreach (var p in v.parts)
@@ -82,7 +85,8 @@ namespace PyLoN
             }
             for (int i=0;i<3;i++) Row(v.rootPart, "inertia", i.ToString(), new Vector3((float)inertia[i,0], (float)inertia[i,1], (float)inertia[i,2]), Vector3.zero, seen.Count, 0);
             stream.Flush();
+            Live.Flush(v, ut);
         }
-        public void Dispose() { stream.Dispose(); }
+        public void Dispose() { stream.Dispose(); Live.Dispose(); }
     }
 }

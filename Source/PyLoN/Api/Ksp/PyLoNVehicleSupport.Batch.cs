@@ -13,7 +13,8 @@ namespace PyLoN
         public bool renewLease, suppressSas, hasFlight, hasSeparation;
         public double leaseDurationSeconds;
         public string flightJson, separationJson;
-        public string[] engineJson, wheelJson, rcsJson;
+        public string[] engineJson, wheelJson, rcsJson, motorJson;
+        [NonSerialized] public PyLoNMotorCommand[] motors;
         [NonSerialized] public PyLoNFlightControlCommand flight;
         [NonSerialized] public PyLoNActuatorCommand[] engines, wheels, rcs;
         [NonSerialized] public PyLoNActuatorCommand separation;
@@ -59,6 +60,10 @@ namespace PyLoN
             {
                 if (batch.hasFlight) ApplyFlightControl(batch.flight);
                 foreach (var engine in batch.engines) ApplyActuatorCommand(engine);
+                foreach (var m in batch.motors)
+                    foreach (var motor in parts.Get<IPyLoNMotor>())
+                        if (motor.MotorPart.vessel == vessel && motor.JointName == m.name)
+                            motor.ApplyRosCommand(m);
                 foreach (var wheel in batch.wheels) ApplyActuatorCommand(wheel);
                 foreach (var jet in batch.rcs) ApplyActuatorCommand(jet);
                 if (batch.hasSeparation) ApplyActuatorCommand(batch.separation);
@@ -87,6 +92,17 @@ namespace PyLoN
                     !IsFinite(e.targetThrust) || e.targetThrust < 0 ||
                     !ValidGimbalAxis(e.gimbalPitch) || !ValidGimbalAxis(e.gimbalYaw) || !ValidGimbalAxis(e.gimbalRoll) ||
                     !IsFinite(e.timeoutSeconds) || e.timeoutSeconds < .05 || e.timeoutSeconds > 1) return false;
+            }
+            foreach (var m in batch.motors)
+            {
+                if (m == null || !SameBatchIdentity(batch, m.vesselId, m.controllerId, m.leaseId, m.sequence) ||
+                    string.IsNullOrWhiteSpace(m.name) || !names.Add(PyLoNMotorNames.Sanitize(m.name, "motor")) ||
+                    !IsFinite(m.timeoutSeconds) || m.timeoutSeconds < .05 || m.timeoutSeconds > 1 ||
+                    !IsFinite(m.position) || !IsFinite(m.velocity) || !IsFinite(m.effort) ||
+                    (m.mode != "position" && m.mode != "velocity" && m.mode != "effort") ||
+                    !m.hasEnabled || m.hasPosition != (m.enabled && m.mode == "position") ||
+                    m.hasVelocity != (m.enabled && m.mode == "velocity") ||
+                    m.hasEffort != (m.enabled && m.mode == "effort")) return false;
             }
             foreach (var group in new[] {batch.wheels, batch.rcs})
             foreach (var a in group)

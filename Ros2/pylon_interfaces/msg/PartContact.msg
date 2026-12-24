@@ -1,0 +1,17 @@
+std_msgs/Header header
+string runtime_instance
+string runtime_epoch
+uint64 runtime_generation
+uint64 physics_step
+float64 universal_time
+string vessel_id
+string peer_vessel_id
+uint32 part
+uint32 peer
+string kind
+string phase
+float64 relative_speed
+uint32 count
+geometry_msgs/Vector3 position
+geometry_msgs/Vector3 normal
+float64 impulse

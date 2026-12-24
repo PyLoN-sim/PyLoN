@@ -25,9 +25,56 @@ namespace PyLoN
         ContactRecorder contacts;
         float recordUntil;
         string instance;
+        bool frozen;
+        int remaining;
+
+        void ReleaseTime()
+        {
+            if (frozen && !FlightDriver.Pause && Time.timeScale == 0f) Time.timeScale = 1f;
+            remaining = 0;
+            frozen = false;
+        }
+
+        void TimeRequest()
+        {
+            var path = Path.Combine(directory, "time.request");
+            if (!File.Exists(path)) return;
+            var used = path + "." + DateTime.UtcNow.Ticks;
+            File.Move(path, used);
+            if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(used)).Duration().TotalSeconds > 10) return;
+            var op = File.ReadAllText(used).Trim();
+            if (op == "resume") { ReleaseTime(); return; }
+            if (FlightDriver.Pause || TimeWarp.CurrentRate != 1f) return;
+            if (op == "pause" && !frozen && Time.timeScale == 1f)
+            {
+                frozen = true;
+                Time.timeScale = 0f;
+                return;
+            }
+            int count;
+            if (frozen && remaining == 0 && int.TryParse(op, out count) && count >= 1 && count <= 500)
+            {
+                remaining = count;
+                Time.timeScale = 1f;
+            }
+        }
+
+        void Catalog()
+        {
+            string path = Path.Combine(KSPUtil.ApplicationRootPath, "saves", Folder);
+            if (!Directory.Exists(path)) return;
+            var list = new StringBuilder();
+            foreach (var file in Directory.GetFiles(path, "Lab-*.sfs"))
+            {
+                string stem = Path.GetFileNameWithoutExtension(file);
+                if (Name.IsMatch(stem)) list.AppendLine(stem);
+            }
+            File.WriteAllText(Path.Combine(directory, "fixtures.txt"), list.ToString());
+        }
 
         void FixedUpdate()
         {
+            if (frozen && remaining > 0 && --remaining == 0) Time.timeScale = 0f;
             if (contacts == null) return;
             if (Time.realtimeSinceStartup > recordUntil) CloseRecorder();
             else contacts.Sample();
@@ -39,7 +86,7 @@ namespace PyLoN
             contacts = null;
         }
 
-        void OnDestroy() { CloseRecorder(); }
+        void OnDestroy() { if (directory != null) LabFault.Clear(); ReleaseTime(); CloseRecorder(); }
 
         void Awake()
         {
@@ -50,6 +97,7 @@ namespace PyLoN
             }
             directory = Path.Combine(KSPUtil.ApplicationRootPath, "PluginData", "PyLoNLab");
             Directory.CreateDirectory(directory);
+            Catalog();
             instance = RuntimeSession.InstanceId;
             DontDestroyOnLoad(gameObject);
             nextCheck = Time.realtimeSinceStartup + 3;
@@ -69,7 +117,9 @@ namespace PyLoN
                 bool menu = HighLogic.LoadedScene == GameScenes.MAINMENU;
                 bool flight = HighLogic.LoadedSceneIsFlight && FlightGlobals.ready
                     && HighLogic.SaveFolder == Folder && HighLogic.CurrentGame.Mode == Game.Modes.SANDBOX;
+                if (!flight && frozen) ReleaseTime();
                 if (!menu && !flight) return;
+                if (flight && trial != null) TimeRequest();
                 string quit = Path.Combine(directory, "quit.request");
                 if (File.Exists(quit))
                 {
@@ -103,7 +153,10 @@ namespace PyLoN
                         File.Move(save, archiveSave);
                         string label = File.ReadAllText(archiveSave).Trim();
                         if (!Name.IsMatch(label)) throw new InvalidDataException("Bad label");
+                        if ((DateTime.UtcNow-File.GetLastWriteTimeUtc(archiveSave)).Duration().TotalSeconds > 30)
+                            throw new InvalidDataException("Stale save request");
                         GamePersistence.SaveGame(label, Folder, SaveMode.ABORT);
+                        Catalog();
                     }
                 }
                 string request = Path.Combine(directory, "load.request");
@@ -120,8 +173,10 @@ namespace PyLoN
                 Game game = GamePersistence.LoadGame(file, Folder, true, false);
                 if (game == null || game.Mode != Game.Modes.SANDBOX || game.startScene != GameScenes.FLIGHT)
                     throw new InvalidDataException("Expected a PyLoNLab sandbox flight");
+                ReleaseTime();
                 busy = true;
                 CloseRecorder();
+                LabFault.Clear();
                 trial = token + "_" + file;
                 Debug.Log("[PyLoNLab] Loading " + trial);
                 if (menu) HighLogic.CurrentGame = game;
@@ -179,6 +234,8 @@ namespace PyLoN
                 TerrainReference(v, Path.Combine(directory, trial + "_terrain.tsv"));
             }
             busy = false;
+            try { LabFault.Arm(v, Path.ChangeExtension(init, ".fault")); }
+            catch (Exception ex) { Debug.LogError("[PyLoNLab] " + ex); yield break; }
             recordUntil = Time.realtimeSinceStartup + 600;
             if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonContacts"))
                 contacts = new ContactRecorder(FlightGlobals.ActiveVessel, Path.Combine(directory, trial));

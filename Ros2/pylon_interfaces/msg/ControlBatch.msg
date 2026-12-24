@@ -1,5 +1,5 @@
 # Ordered flight control transaction on one DDS topic and one UDP datagram.
-# Execution order: renew, flight, engines (array order), separation.
+# Execution order: renew, flight, engines, motors, wheels, RCS, separation.
 # Use one increasing sequence and do not mix batch and individual commands
 # within a lease. Acquisition/release still use ControlAuthorityCommand.
 std_msgs/Header header
@@ -18,3 +18,4 @@ SeparationCommand separation
 
 WheelCommand[<=16] wheels
 RcsCommand[<=32] rcs
+MotorCommand[<=32] motors

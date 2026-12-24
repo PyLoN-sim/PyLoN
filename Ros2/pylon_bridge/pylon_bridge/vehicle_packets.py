@@ -143,7 +143,7 @@ def actuator_state_from_packet(packet: Mapping[str, Any]) -> Dict[str, Any]:
     finite_fields = {
         "wheel": (
             "angularPosition", "angularVelocity", "steeringAngle", "driveTorque",
-            "brakeTorque", "slip", "maxDriveTorque",
+            "brakeTorque", "slip", "maxDriveTorque", "normalForce", "driveInput", "forwardSlip", "sidewaysSlip",
         ),
         "engine": ("throttle", "thrust", "maxThrust", "gimbalPitch", "gimbalYaw", "gimbalRoll"),
         "rcs": ("thrust", "maxThrust", "thrustLimit"),
@@ -157,6 +157,10 @@ def actuator_state_from_packet(packet: Mapping[str, Any]) -> Dict[str, Any]:
             state[field] = _finite(packet.get(field, 0.0), field)
         for field in ("position", "bodyMin", "bodyMax"):
             state[field] = _vector(packet, field, 3) if field in packet else (0., 0., 0.)
+        seq = packet.get("appliedSequence", 0)
+        if type(seq) is not int or not 0 <= seq < 2**63:
+            raise ValueError("invalid applied wheel sequence")
+        state["appliedSequence"] = seq
         count = as_int(packet.get("wheelCount"), 0)
         if not 0 <= count <= 128:
             raise ValueError("invalid wheel count")

@@ -72,6 +72,22 @@ def control_batch_command(message, session):
                                        message.controller_id, message.lease_id)
             encoded.append(json.dumps(command, separators=(',', ':'), allow_nan=False))
         result[kind+'Json'] = encoded
+    motors = getattr(message, 'motors', ())
+    if len(motors) > 32:
+        raise ValueError('too many motors')
+    result['motorJson'] = []
+    for m in motors:
+        name = sanitize_ros_name(m.id, 'motor')
+        if (not m.id or name in names or m.mode not in (0, 1, 2) or not .05 <= m.timeout_sec <= 1):
+            raise ValueError('invalid batch motor')
+        names.add(name)
+        cmd = dict(type='pylon_motor_command', version=1, name=name, vesselId=message.vessel_id,
+                   controllerId=message.controller_id, leaseId=message.lease_id, sequence=message.sequence,
+                   hasEnabled=True, enabled=m.enabled, mode=('position', 'velocity', 'effort')[m.mode],
+                   hasPosition=m.enabled and m.mode == 0, position=m.position,
+                   hasVelocity=m.enabled and m.mode == 1, velocity=m.velocity,
+                   hasEffort=m.enabled and m.mode == 2, effort=m.effort, timeoutSeconds=m.timeout_sec)
+        result['motorJson'].append(json.dumps(cmd, separators=(',', ':'), allow_nan=False))
     if message.has_flight:
         result['flight'] = flight_control_command(identified(message.flight))
     if message.has_separation:
