@@ -51,3 +51,35 @@ balances = resource_delta(pre_split, post_split, separation=receipt)
 
 Mission 2 used the file queue, speed commands, engine and separation batches, LiDAR and the typed lab stream. Separate KSP tests exercised all seven ROS experiment operations, five steps at 1×, timed engine, wheel and LiDAR suppression, RCS disable, wheel effort modes and the explicit zero cap. The wheel effort checks used unloaded wheels and confirmed the applied input. They do not measure ground traction. Independent motor actuation and multiple concurrent instances require further integration tests.
 
+## Verifying the retained side of a cut
+
+The `RootSeparation` helper is for a single cut that leaves the active vessel ID and original root in place. It compares complete persistent part IDs, parent edges and part names. It rejects incomplete trees, extra or missing parts, mismatched receipts and an unexpected active child. A controller may remember the expected inventory before it sends a command.
+
+```python
+from pylon_bridge.deployment import RootSeparation, identity
+
+plan = RootSeparation.plan(before, cut=first_part_on_detached_side)
+# Issue a single separation through the owned lease and record its batch sequence.
+# Wait for a completed receipt and a StructureState in the new epoch.
+new_key = plan.confirm(after, receipt, operation_id=operation, actuator_id=actuator,
+                       controller_id=controller, sequence=batch_sequence)
+if not (new_key == identity(snapshot.flight) == identity(lifecycle) == identity(simulator)):
+    raise RuntimeError("inconsistent target")
+```
+
+This check does not acquire control. Confirm sensor freshness and advancing time and request a **new** lease. A detached child, fairing with more than two resulting vessels or a re-rooted craft needs its own explicit policy. Use the structure only to check topology, never as a terrain or obstacle sensor.
+
+## Isolated processes
+
+The standard-library module `pylon_bridge.workers` separates paths, ports and DDS domains for already prepared sandbox installations. No game assets are provided. For each process prepare a physically separate game directory with `saves/PyLoNLab` and `PluginData/PyLoNLab` and an empty session output directory. Call `check_workers` before starting any bridge. Check RAM, disk capacity, existing processes, DDS domain use and container names at the host. Use one isolated network and one bridge per worker.
+
+```python
+from pathlib import Path
+from pylon_bridge.workers import Worker, check_workers
+
+pool = [Worker("lab-a", Path("game-a"), Path("logs-a"), 49330, 49331, 83),
+        Worker("lab-b", Path("game-b"), Path("logs-b"), 49340, 49341, 84)]
+check_workers(pool)
+```
+
+Launch the game in `worker.game` with `worker.ksp_args()` and the bridge with `worker.bridge_args(command_host)`. Set `ROS_DOMAIN_ID` to `worker.domain` for that bridge and all its consumers. Identical local TF frame names and clocks are safe only in separate graphs. `worker.load(label)` returns a fresh marker path and the process UUID. Pass that UUID as `instance=` on every later restore and require the same value from live telemetry. A marker alone does not authorize control. Never resume a timed-out request by replacing queue files. Archive the session and verify the environment before resuming a plan.
