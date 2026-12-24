@@ -29,13 +29,13 @@ namespace PyLoN
             generation = RuntimeSession.Generation;
             frame = v.ReferenceTransform;
             com = v.CurrentCoM;
-            var prefix = string.Format(Inv, "{0:R}\\t{1}\\t{2}\\t{3:N}\\t", ut, PyLoNSessionPublisher.Step, generation, v.id);
+            var prefix = string.Format(Inv, "{0:R}\t{1}\t{2}\t{3:N}\t", ut, PyLoNSessionPublisher.Step, generation, v.id);
             var inertia = new double[3,3];
             var seen = new HashSet<Rigidbody>();
             void Row(Part p, string kind, string key, Vector3 pos, Vector3 dir, double value, double limit)
             {
                 stream.Write(prefix);
-                stream.WriteLine(string.Format(Inv, "{0}\\t{1}\\t{2}\\t{3}\\t{4:R}\\t{5:R}\\t{6:R}\\t{7:R}\\t{8:R}\\t{9:R}\\t{10:R}\\t{11:R}",
+                stream.WriteLine(string.Format(Inv, "{0}\t{1}\t{2}\t{3}\t{4:R}\t{5:R}\t{6:R}\t{7:R}\t{8:R}\t{9:R}\t{10:R}\t{11:R}",
                     kind, p.persistentId, p.parent == null ? 0u : p.parent.persistentId, key,
                     pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, value, limit));
             }

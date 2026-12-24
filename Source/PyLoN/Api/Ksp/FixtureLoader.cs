@@ -126,7 +126,7 @@ namespace PyLoN
                 Debug.Log("[PyLoNLab] Loading " + trial);
                 if (menu) HighLogic.CurrentGame = game;
                 game.Start();
-                StartCoroutine(WaitForPhysics());
+                StartCoroutine(WaitForPhysics(file));
             }
             catch (Exception e)
             {
@@ -135,7 +135,7 @@ namespace PyLoN
             }
         }
 
-        IEnumerator WaitForPhysics()
+        IEnumerator WaitForPhysics(string file)
         {
             yield return new WaitForSecondsRealtime(2);
             float deadline = Time.realtimeSinceStartup + 40;
@@ -151,6 +151,33 @@ namespace PyLoN
                 yield return null;
             }
             yield return new WaitForSecondsRealtime(1.2f);
+            var v = FlightGlobals.ActiveVessel;
+            var init = Path.Combine(KSPUtil.ApplicationRootPath, "saves", Folder, file + ".initial");
+            if (File.Exists(init))
+            {
+                // Before any controller joins: a bounded sandbox initial condition, never a flight input.
+                var fields = File.ReadAllText(init).Trim().Split(',');
+                double h, east, north;
+                if (fields.Length != 4 || fields[0] != v.id.ToString("N") || !v.Landed ||
+                    !double.TryParse(fields[1], NumberStyles.Float, Inv, out h) || !(h >= 55 && h <= 500) ||
+                    !double.TryParse(fields[2], NumberStyles.Float, Inv, out east) || !(Math.Abs(east) <= 10) ||
+                    !double.TryParse(fields[3], NumberStyles.Float, Inv, out north) || !(Math.Abs(north) <= 10))
+                {
+                    Debug.LogError("[PyLoNLab] Invalid flight initialization " + trial);
+                    busy = false;
+                    yield break;
+                }
+                var origin = v.GetWorldPos3D();
+                var up = v.upAxis;
+                var velocity = v.east * east + v.north * north - v.srf_velocity;
+                v.Landed = false;
+                v.situation = Vessel.Situations.FLYING;
+                v.SetPosition(origin + h * up);
+                v.ChangeWorldVelocity(velocity);
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+                TerrainReference(v, Path.Combine(directory, trial + "_terrain.tsv"));
+            }
             busy = false;
             recordUntil = Time.realtimeSinceStartup + 600;
             if (Array.Exists(Environment.GetCommandLineArgs(), s => s == "-pylonContacts"))
@@ -158,6 +185,27 @@ namespace PyLoN
             Survey(FlightGlobals.ActiveVessel);
             File.WriteAllText(Path.Combine(directory, trial + ".ready"), instance);
             Debug.Log("[PyLoNLab] Ready " + trial);
+        }
+
+        // Evaluator-only terrain reference, isolated from ROS control.
+        static void TerrainReference(Vessel v, string path)
+        {
+            const int mask = Physics.DefaultRaycastLayers &
+                ~((1 << 5) | (1 << 10) | (1 << 12) | (1 << 13) | (1 << 16) | (1 << 20));
+            Vector3 origin = v.CurrentCoM, east = v.east, north = v.north, up = v.upAxis;
+            using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew)))
+            {
+                writer.WriteLine("east\tnorth\tasl\tlat0\tlon0");
+                for (int y=-90;y<=90;y+=2)
+                for (int x=-90;x<=90;x+=2)
+                {
+                    RaycastHit hit;
+                    if (Physics.Raycast(origin + east*x + north*y - 4*up, -up, out hit, 700, mask, QueryTriggerInteraction.Ignore)
+                        && hit.collider.GetComponentInParent<Part>() == null)
+                        writer.WriteLine(string.Format(Inv,"{0}\t{1}\t{2:R}\t{3:R}\t{4:R}",x,y,
+                            v.altitude-4-hit.distance,v.latitude,v.longitude));
+                }
+            }
         }
 
         void Survey(Vessel v)
