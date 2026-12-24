@@ -12,19 +12,11 @@ namespace PyLoN
     // Losing a reference does not by itself imply destruction or a cause.
     internal sealed class DeploymentJournal
     {
-        [Serializable] sealed class Change
+        sealed class Change
         {
             public uint part, previousParent, parent;
             public string previousVesselId, vesselId;
             public bool present;
-        }
-
-        [Serializable] sealed class Entry
-        {
-            public string runId, kind, instance, epoch, observer, controllerId, operationId;
-            public long generation, eventSequence, physicsStep, commandSequence;
-            public double universalTime, realtime;
-            public Change[] changes;
         }
 
         sealed class Tracked
@@ -153,15 +145,43 @@ namespace PyLoN
 
         void Write(string kind, string controller, long command, string operation, Change[] parts = null)
         {
-            var entry = new Entry {
-                runId = run, kind = kind, instance = RuntimeSession.InstanceId,
-                epoch = RuntimeSession.Epoch, generation = RuntimeSession.Generation, observer = RuntimeSession.VesselId,
-                physicsStep = PyLoNSessionPublisher.Step, universalTime = Planetarium.GetUniversalTime(),
-                realtime = Time.realtimeSinceStartup, eventSequence = ++sequence,
-                controllerId = controller ?? "", commandSequence = command, operationId = operation ?? "",
-                changes = parts ?? new Change[0]
-            };
-            string json = JsonUtility.ToJson(entry);
+            // The Unity serializer in KSP can silently omit nested arrays of
+            // user-defined objects. The exact same document goes to disk and UDP.
+            var b = new StringBuilder(512 + 180 * (parts == null ? 0 : parts.Length));
+            b.Append('{');
+            JsonPacketWriter.AppendString(b, "runId", run, true);
+            JsonPacketWriter.AppendString(b, "kind", kind);
+            JsonPacketWriter.AppendString(b, "instance", RuntimeSession.InstanceId);
+            JsonPacketWriter.AppendString(b, "epoch", RuntimeSession.Epoch);
+            JsonPacketWriter.AppendString(b, "observer", RuntimeSession.VesselId);
+            JsonPacketWriter.AppendString(b, "controllerId", controller);
+            JsonPacketWriter.AppendString(b, "operationId", operation);
+            JsonPacketWriter.AppendNumber(b, "generation", RuntimeSession.Generation);
+            JsonPacketWriter.AppendNumber(b, "eventSequence", ++sequence);
+            JsonPacketWriter.AppendNumber(b, "physicsStep", PyLoNSessionPublisher.Step);
+            JsonPacketWriter.AppendNumber(b, "commandSequence", command);
+            JsonPacketWriter.AppendNumber(b, "universalTime", Planetarium.GetUniversalTime());
+            JsonPacketWriter.AppendNumber(b, "realtime", (double)Time.realtimeSinceStartup);
+            JsonPacketWriter.Prefix(b, "changes", false);
+            b.Append('[');
+            if (parts != null)
+            {
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var p = parts[i];
+                    if (i > 0) b.Append(',');
+                    b.Append('{');
+                    JsonPacketWriter.Prefix(b, "part", true);
+                    b.Append(p.part.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    JsonPacketWriter.AppendNumber(b, "previousParent", (long)p.previousParent);
+                    JsonPacketWriter.AppendNumber(b, "parent", (long)p.parent);
+                    JsonPacketWriter.AppendString(b, "previousVesselId", p.previousVesselId);
+                    JsonPacketWriter.AppendString(b, "vesselId", p.vesselId);
+                    JsonPacketWriter.AppendBoolean(b, "present", p.present);
+                    b.Append('}');
+                }
+            }
+            string json = b.Append("]}").ToString();
             output.WriteLine(json);
             output.Flush();
             if (pending.Count >= 128) { Warn("delivery buffer full"); return; }
