@@ -68,7 +68,7 @@ namespace PyLoN
 
         internal void Hit(Part p, Collider collider, string phase, float speed, int count,
                           Collision collision = null, Vector3 point = default(Vector3),
-                          Vector3 normal = default(Vector3))
+                          Vector3 normal = default(Vector3), bool initialRay = false)
         {
             if (closed || original == null || collider == null || !parts.Contains(p)) return;
             var other = collider.GetComponentInParent<Part>();
@@ -91,7 +91,8 @@ namespace PyLoN
                 n.x, n.y, n.z, collision == null ? 0 : collision.impulse.magnitude * 1000, PyLoNSessionPublisher.Step);
             events.WriteLine(row);
             if (phase != "stay" || other != null)
-                structure.Live.Flush(original, Planetarium.GetUniversalTime(), row);
+                structure.Live.Flush(original, Planetarium.GetUniversalTime(), row,
+                    phase == "enter" || phase == "exit" || phase == "wheel_exit" || initialRay);
         }
 
         internal void Sample()
@@ -100,6 +101,7 @@ namespace PyLoN
                 !FlightGlobals.ready || original.packed || original.ReferenceTransform == null) return;
             Transform r = original.ReferenceTransform;
             double ut = Planetarium.GetUniversalTime();
+            structure.Live.RetryContacts(original);
             structure.Sample(original, ut);
             foreach (var w in wheels)
             {
@@ -113,7 +115,7 @@ namespace PyLoN
                 if (previous != collider && previous != null)
                     Hit(p, previous, "wheel_exit", 0, 0);
                 if (collider != null && (peer != null || previous != collider))
-                    Hit(p, collider, "wheel_hit", 0, 1, null, state.hit.point, state.hit.normal);
+                    Hit(p, collider, "wheel_hit", 0, 1, null, state.hit.point, state.hit.normal, previous != collider);
                 wheelPeers[w] = collider;
                 Vector3 arm = p.transform.position - (Vector3)original.CurrentCoM;
                 motion.WriteLine(string.Format(Inv, "{0:R}\t{1}\t{2}\t{3:R}\t{4:R}\t{5:R}\t{6}\t{7}",

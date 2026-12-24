@@ -78,3 +78,28 @@ class LaboratoryTests(unittest.TestCase):
         b.runtime_instance = "other"
         with self.assertRaises(ValueError):
             resource_delta(a,b)
+
+
+class ContactWindowTests(unittest.TestCase):
+    def test_retry_and_session_change(self):
+        from pylon_bridge.laboratory import ContactWindow
+        w = ContactWindow(2)
+        out = []
+        for inst, epoch, seq in [("a","x",2), ("a","x",1), ("a","x",2), ("a","y",2), ("b","y",2)]:
+            w.publish_once(inst, epoch, seq, out.append, (inst, epoch, seq))
+        self.assertEqual(out, [("a","x",2), ("a","x",1), ("a","y",2), ("b","y",2)])
+        self.assertEqual(len(w._seen), 2)
+
+    def test_publish_failure_can_retry(self):
+        from pylon_bridge.laboratory import ContactWindow
+        w = ContactWindow()
+        out = []
+        with self.assertRaises(RuntimeError):
+            w.publish_once("i", "e", 42, lambda m: self._fail(), "event")
+        self.assertTrue(w.publish_once("i", "e", 42, out.append, "event"))
+        with self.assertRaises(ValueError):
+            w.publish_once("i", "e", 0, out.append, "invalid")
+        self.assertEqual(out, ["event"])
+
+    def _fail(self):
+        raise RuntimeError("publisher unavailable")

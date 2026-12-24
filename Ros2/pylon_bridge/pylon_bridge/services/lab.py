@@ -1,5 +1,6 @@
 """Bounded opt-in KSP laboratory observations. No command path."""
 import math
+from ..laboratory import ContactWindow
 from pylon_interfaces.msg import StructureEntry, StructureState, PartContact
 
 
@@ -59,6 +60,7 @@ class LabService:
     def __init__(self, bridge):
         self.bridge = bridge
         self.outputs = {}
+        self.seen = ContactWindow()
         if bridge.ground_truth_enabled:
             for key, cls in [('structure', StructureState), ('contact', PartContact)]:
                 self.outputs['pylon_'+key] = bridge.create_publisher(cls, bridge.topic_prefix+'/lab/'+key, 10)
@@ -70,6 +72,10 @@ class LabService:
             m = decode(packet)
             m.header.frame_id = 'base_link'
             m.header.stamp = self.bridge.flight.stamp_for_universal_time(m.universal_time)
-            self.outputs[packet['type']].publish(m)
+            if packet['type'] == 'pylon_contact' and 'contactSequence' in packet:
+                seq = unsigned(packet['contactSequence'], 64)
+                self.seen.publish_once(m.runtime_instance, m.runtime_epoch, seq, self.outputs[packet['type']].publish, m)
+            else:
+                self.outputs[packet['type']].publish(m)
         except (KeyError, ValueError, TypeError, OverflowError, AssertionError) as exc:
             self.bridge.get_logger().warning(f'Invalid lab sample: {exc}')

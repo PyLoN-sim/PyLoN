@@ -133,3 +133,24 @@ def resource_delta(before, after, *, separation=None):
         added = math.fsum(right[k] for k in right.keys() - left.keys() if k[1] == name)
         result[name] = ResourceDelta(common, removed, added)
     return result
+
+
+class ContactWindow:
+    """Suppress duplicates of recent UDP contact reports after ROS publication."""
+    def __init__(self, capacity=2048):
+        if capacity < 1:
+            raise ValueError("contact window capacity")
+        self.capacity = capacity
+        self._seen = {}
+
+    def publish_once(self, instance, epoch, sequence, publish, message):
+        if not instance or not epoch or type(sequence) is not int or not 0 < sequence < 2**64:
+            raise ValueError("invalid contact identity")
+        key = instance, epoch, sequence
+        if key in self._seen:
+            return False
+        publish(message)
+        self._seen[key] = True
+        if len(self._seen) > self.capacity:
+            del self._seen[next(iter(self._seen))]
+        return True
