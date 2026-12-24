@@ -49,6 +49,10 @@
       <HintPath>$(KSPManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.VehiclesModule">
+      <HintPath>$(KSPManagedDir)\UnityEngine.VehiclesModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
       <HintPath>$(KSPManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
