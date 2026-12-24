@@ -1,6 +1,7 @@
 """Bounded opt-in KSP laboratory observations. No command path."""
 import math
 from ..laboratory import ContactWindow
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from pylon_interfaces.msg import StructureEntry, StructureState, PartContact
 
 
@@ -63,7 +64,10 @@ class LabService:
         self.seen = ContactWindow()
         if bridge.ground_truth_enabled:
             for key, cls in [('structure', StructureState), ('contact', PartContact)]:
-                self.outputs['pylon_'+key] = bridge.create_publisher(cls, bridge.topic_prefix+'/lab/'+key, 10)
+                # A fixture may already have touched down before its logger joins.
+                qos = (QoSProfile(depth=128, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+                       if cls is PartContact else 10)
+                self.outputs['pylon_'+key] = bridge.create_publisher(cls, bridge.topic_prefix+'/lab/'+key, qos)
 
     def publish(self, packet):
         if not self.outputs:
