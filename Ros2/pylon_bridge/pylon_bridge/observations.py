@@ -21,7 +21,7 @@ def observation_fields(packet):
                 observation_sequence=sequence)
 
 
-def control_snapshot_from_packet(packet):
+def control_snapshot_from_packet(packet, extended=False):
     if packet.get('type') != 'pylon_control_snapshot' or packet.get('version') != 1:
         raise ValueError('unsupported control snapshot')
     identity = observation_fields(packet)
@@ -40,7 +40,7 @@ def control_snapshot_from_packet(packet):
         else:
             if actuator_state_from_packet(value)['actuatorType'] != kind:
                 raise ValueError('wrong snapshot actuator kind')
-            flags = ('enabled', 'operational', 'flameout', 'commandActive', 'gimbalAvailable', 'gimbalCommandActive') if kind == 'engine' else ('available', 'separated')
+            flags = ('enabled', 'operational', 'flameout', 'commandActive', 'gimbalAvailable', 'gimbalCommandActive') if kind == 'engine' else {'separation': ('available', 'separated'), 'wheel': ('enabled', 'grounded'), 'rcs': ('enabled', 'active', 'flameout', 'commandActive')}[kind]
             for field in flags:
                 if type(value.get(field)) is not bool:
                     raise ValueError(f'{field} must be boolean')
@@ -55,8 +55,12 @@ def control_snapshot_from_packet(packet):
 
     flight = member(packet.get('flight'))
     groups = []
-    for field, kind in [('engines', 'engine'), ('separations', 'separation')]:
-        values = packet.get(field)
+    required = [('engines', 'engine'), ('separations', 'separation')]
+    extra = [('wheels', 'wheel'), ('rcs', 'rcs')] if extended else []
+    if type(packet.get('physicsStep', 0)) is not int or not 0 <= packet.get('physicsStep', 0) < 2**64:
+        raise ValueError('invalid physics step')
+    for field, kind in required + extra:
+        values = packet.get(field, [] if (field, kind) in extra and 'physicsStep' not in packet else None)
         if not isinstance(values, list) or len(values) > 256:
             raise ValueError('invalid snapshot actuator list')
         parsed = [member(raw, kind) for raw in values]

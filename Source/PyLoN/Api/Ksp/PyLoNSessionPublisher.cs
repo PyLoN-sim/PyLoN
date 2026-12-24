@@ -10,6 +10,8 @@ namespace PyLoN
     {
         private readonly UdpClient client = new UdpClient();
         private float nextSend;
+        public static long Step { get; private set; }
+        void FixedUpdate() { Step++; }
         public void Update()
         {
             RuntimeSession.Observe();
@@ -21,7 +23,7 @@ namespace PyLoN
                     vesselId = RuntimeSession.VesselId, vesselName = RuntimeSession.VesselName,
                     available = RuntimeSession.Available,
                     universalTime = Planetarium.fetch == null ? 0.0 : Planetarium.GetUniversalTime(),
-                    observationSequence = (long)Time.frameCount,
+                    physicsStep = Step, managedBytes = GC.GetTotalMemory(false), observationSequence = (long)Time.frameCount,
                     realtimeSinceStartup = Time.realtimeSinceStartup,
                     paused = FlightDriver.Pause || Time.timeScale == 0f,
                     packed = FlightGlobals.ActiveVessel != null && FlightGlobals.ActiveVessel.packed,
@@ -41,7 +43,7 @@ namespace PyLoN
             public double universalTime;
             // Frame identity remains meaningful while UT is stopped. Update and
             // realtimeSinceStartup continue while the flight pause menu is open.
-            public long observationSequence;
+            public long observationSequence, physicsStep, managedBytes;
             public double realtimeSinceStartup, warpRate;
             public bool paused, packed, physicsWarp;
         }

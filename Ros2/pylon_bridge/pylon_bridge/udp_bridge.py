@@ -91,6 +91,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--command-host", default="127.0.0.1")
     parser.add_argument("--command-port", type=int, default=49011)
+    parser.add_argument("--publish-clock", action="store_true", help="Use raw KSP UT for /clock and sensor stamps")
     parser.add_argument("--joint-states-topic", default="/ksp_vessel/joint_states")
     parser.add_argument("--diagnostics-topic", default="/pylon/diagnostics")
     parser.add_argument(

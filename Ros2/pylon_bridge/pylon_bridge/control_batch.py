@@ -48,6 +48,30 @@ def control_batch_command(message, session):
                   renewLease=bool(message.renew_lease), leaseDurationSeconds=duration,
                   suppressSas=bool(message.suppress_sas), hasFlight=bool(message.has_flight),
                   engines=engines, hasSeparation=bool(message.has_separation))
+    for group, kind, limit in [('wheels', 'wheel', 16), ('rcs', 'rcs', 32)]:
+        items = getattr(message, group, ())
+        if len(items) > limit:
+            raise ValueError('batch group too large')
+        encoded = []
+        for item in items:
+            key = sanitize_ros_name(item.id, kind)
+            if not item.id or key in names or not .05 <= item.timeout_sec <= 1:
+                raise ValueError('invalid batch actuator identity or timeout')
+            names.add(key)
+            values = dict(enabled=item.enabled, timeoutSeconds=item.timeout_sec)
+            if kind == 'wheel':
+                values.update(targetAngularVelocity=item.target_angular_velocity,
+                              steeringAngle=item.steering_angle, maxDriveTorque=item.max_drive_torque,
+                              driveMode=item.drive_mode, driveEffort=item.drive_effort,
+                              explicitLimit=item.explicit_limit, brake=item.brake)
+            else:
+                if item.thrust_limit < 0:
+                    raise ValueError('negative RCS limit')
+                values.update(thrustLimit=item.thrust_limit)
+            command = actuator_command(kind, item.id, values, message.sequence, message.vessel_id,
+                                       message.controller_id, message.lease_id)
+            encoded.append(json.dumps(command, separators=(',', ':'), allow_nan=False))
+        result[kind+'Json'] = encoded
     if message.has_flight:
         result['flight'] = flight_control_command(identified(message.flight))
     if message.has_separation:

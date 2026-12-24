@@ -203,6 +203,9 @@ class ControlService:
                 targetAngularVelocity=message.target_angular_velocity,
                 steeringAngle=message.steering_angle,
                 maxDriveTorque=message.max_drive_torque,
+                driveMode=getattr(message, "drive_mode", 0),
+                driveEffort=getattr(message, "drive_effort", 0.0),
+                explicitLimit=getattr(message, "explicit_limit", False),
                 brake=message.brake,
             )
         elif kind == "engine":

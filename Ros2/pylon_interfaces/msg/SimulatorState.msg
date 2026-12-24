@@ -30,3 +30,6 @@ float64 realtime_since_startup
 float64 warp_rate
 float64 seconds_since_progress
 float64 heartbeat_age_sec
+
+uint64 physics_step
+uint64 managed_bytes

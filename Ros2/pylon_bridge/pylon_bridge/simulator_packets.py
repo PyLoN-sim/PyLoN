@@ -39,6 +39,11 @@ def simulator_state_from_packet(packet):
         fields[field] = packet[key]
     if fields['control_available'] and (not identity.vessel or fields['packed']):
         raise ValueError('inconsistent simulator control availability')
+    for field, key in [('physics_step', 'physicsStep'), ('managed_bytes', 'managedBytes')]:
+        value = packet.get(key, 0)
+        if type(value) is not int or not 0 <= value < 2**64:
+            raise ValueError('invalid simulator counter')
+        fields[field] = value
     return SimulatorObservation(**fields)
 
 
@@ -56,6 +61,8 @@ class SimulatorObservation:
     packed: bool
     physics_warp: bool
     control_available: bool
+    physics_step: int = 0
+    managed_bytes: int = 0
     state: int = INITIALIZING
     communication_alive: bool = True
     simulation_advancing: bool = False

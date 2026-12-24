@@ -42,7 +42,9 @@ namespace PyLoN
         public long sequence;
         public double targetAngularVelocity;
         public double steeringAngle;
-        public double maxDriveTorque;
+        public double maxDriveTorque, driveEffort;
+        public int driveMode;
+        public bool explicitLimit;
         public double brake;
         public double targetThrust;
         public bool hasGimbalCommand;
@@ -119,7 +121,9 @@ namespace PyLoN
         private sealed class WheelOverride
         {
             public bool Enabled;
-            public float TargetAngularVelocity;
+            public float TargetAngularVelocity, Effort;
+            public int DriveMode;
+            public bool ExplicitLimit;
             public float Brake;
             public float SteeringAngleDegrees;
             public float MaxDriveTorque;
@@ -348,6 +352,11 @@ namespace PyLoN
                     if (batch == null || batch.engineJson == null || batch.engineJson.Length > 16) return true;
                     // Decode every member before validating or applying any operation.
                     batch.engines = Array.ConvertAll(batch.engineJson,
+                        value => JsonUtility.FromJson<PyLoNActuatorCommand>(value));
+                    if ((batch.wheelJson?.Length ?? 0) > 16 || (batch.rcsJson?.Length ?? 0) > 32) return true;
+                    batch.wheels = Array.ConvertAll(batch.wheelJson ?? new string[0],
+                        value => JsonUtility.FromJson<PyLoNActuatorCommand>(value));
+                    batch.rcs = Array.ConvertAll(batch.rcsJson ?? new string[0],
                         value => JsonUtility.FromJson<PyLoNActuatorCommand>(value));
                     if (batch.hasFlight) batch.flight = JsonUtility.FromJson<PyLoNFlightControlCommand>(batch.flightJson);
                     if (batch.hasSeparation) batch.separation = JsonUtility.FromJson<PyLoNActuatorCommand>(batch.separationJson);
@@ -623,12 +632,15 @@ namespace PyLoN
             {
                 case "wheel":
                     if (!IsFinite(command.targetAngularVelocity) || !IsFinite(command.steeringAngle) ||
-                        !IsFinite(command.maxDriveTorque) || !IsFinite(command.brake) ||
+                        !IsFinite(command.maxDriveTorque) || command.maxDriveTorque < 0 || command.maxDriveTorque > 1e8 ||
+                        command.driveMode < 0 || command.driveMode > 2 || !IsFinite(command.driveEffort) ||
+                        Math.Abs(command.driveEffort) > 1e8 || !IsFinite(command.brake) ||
                         command.brake < 0.0 || command.brake > 1.0) return;
                     wheelOverrides[name] = new WheelOverride
                     {
                         Enabled = command.enabled,
                         Brake = (float)command.brake,
+                        DriveMode = command.driveMode, Effort = (float)command.driveEffort, ExplicitLimit = command.explicitLimit,
                         TargetAngularVelocity = (float)command.targetAngularVelocity,
                         SteeringAngleDegrees = (float)(command.steeringAngle * Mathf.Rad2Deg),
                         MaxDriveTorque = Mathf.Max(
@@ -1227,10 +1239,16 @@ namespace PyLoN
                     continue;
                 }
                 var angularVelocity = controller.currentState == null ? 0f : controller.currentState.angularVelocity;
-                controller.maxDriveTorque = direct.MaxDriveTorque > 0f
+                controller.maxDriveTorque = direct.ExplicitLimit || direct.MaxDriveTorque > 0f
                     ? direct.MaxDriveTorque
-                    : motor == null ? controller.maxDriveTorque : motor.maxTorque;
+                    : motor == null ? directWheelStates[wheelBase].MaxDriveTorque : motor.maxTorque;
                 controller.driveInput = Mathf.Clamp((direct.TargetAngularVelocity - angularVelocity) * 0.1f, -1f, 1f);
+                if (direct.DriveMode != 0)
+                {
+                    var torque = direct.Effort * (direct.DriveMode == 2 ? controller.WheelRadius : 1f);
+                    controller.driveInput = controller.maxDriveTorque <= 0f ? 0f :
+                        Mathf.Clamp(torque * NewtonsToKspForceUnit / controller.maxDriveTorque, -1f, 1f);
+                }
                 controller.steerInput = controller.maxSteerAngle > 0.001f
                     ? Mathf.Clamp(direct.SteeringAngleDegrees / controller.maxSteerAngle, -1f, 1f)
                     : 0f;

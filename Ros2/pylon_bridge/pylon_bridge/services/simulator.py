@@ -12,6 +12,10 @@ from ..simulator_packets import SimulatorObservation, SimulatorTracker
 class SimulatorService:
     def __init__(self, bridge):
         self.bridge = bridge
+        self.clock_pub = None
+        if getattr(bridge.args, 'publish_clock', False):
+            from rosgraph_msgs.msg import Clock
+            self.clock_pub = bridge.create_publisher(Clock, '/clock', 1)
         self.tracker = SimulatorTracker()
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                          durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -29,6 +33,9 @@ class SimulatorService:
             self.bridge.get_logger().warning(f'Invalid simulator heartbeat: {exc}')
             return
         if state is not None:
+            if self.clock_pub and 0 <= state.universal_time < 2147483647:
+                from rosgraph_msgs.msg import Clock
+                self.clock_pub.publish(Clock(clock=self.bridge.flight.stamp_for_universal_time(state.universal_time)))
             self.publish(state)
 
     def expire(self):

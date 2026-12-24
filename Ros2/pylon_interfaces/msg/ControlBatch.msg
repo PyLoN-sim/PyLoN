@@ -15,3 +15,6 @@ FlightControlCommand flight
 EngineCommand[<=16] engines
 bool has_separation
 SeparationCommand separation
+
+WheelCommand[<=16] wheels
+RcsCommand[<=32] rcs

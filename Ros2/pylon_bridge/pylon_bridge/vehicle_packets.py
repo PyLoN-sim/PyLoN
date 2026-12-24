@@ -316,6 +316,11 @@ def actuator_command(
         else:
             command[key] = _finite(value, key) if isinstance(value, (int, float)) else value
     if normalized_kind == "wheel":
+        mode = values.get('driveMode', 0)
+        if type(mode) is not int or mode not in (0, 1, 2) or not 0 <= values.get('maxDriveTorque', 0) <= 1e8 or abs(values.get('driveEffort', 0)) > 1e8:
+            raise ValueError('invalid wheel effort or mode')
+        if 'driveMode' in values:
+            command['driveMode'] = mode
         brake = _finite(values.get("brake", 0.0), "brake")
         if not 0.0 <= brake <= 1.0:
             raise ValueError("brake must be between 0 and 1")

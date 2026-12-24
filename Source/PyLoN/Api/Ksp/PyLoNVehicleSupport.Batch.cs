@@ -13,9 +13,9 @@ namespace PyLoN
         public bool renewLease, suppressSas, hasFlight, hasSeparation;
         public double leaseDurationSeconds;
         public string flightJson, separationJson;
-        public string[] engineJson;
+        public string[] engineJson, wheelJson, rcsJson;
         [NonSerialized] public PyLoNFlightControlCommand flight;
-        [NonSerialized] public PyLoNActuatorCommand[] engines;
+        [NonSerialized] public PyLoNActuatorCommand[] engines, wheels, rcs;
         [NonSerialized] public PyLoNActuatorCommand separation;
     }
 
@@ -59,6 +59,8 @@ namespace PyLoN
             {
                 if (batch.hasFlight) ApplyFlightControl(batch.flight);
                 foreach (var engine in batch.engines) ApplyActuatorCommand(engine);
+                foreach (var wheel in batch.wheels) ApplyActuatorCommand(wheel);
+                foreach (var jet in batch.rcs) ApplyActuatorCommand(jet);
                 if (batch.hasSeparation) ApplyActuatorCommand(batch.separation);
             }
             finally { applyingControlBatch = false; }
@@ -85,6 +87,22 @@ namespace PyLoN
                     !IsFinite(e.targetThrust) || e.targetThrust < 0 ||
                     !ValidGimbalAxis(e.gimbalPitch) || !ValidGimbalAxis(e.gimbalYaw) || !ValidGimbalAxis(e.gimbalRoll) ||
                     !IsFinite(e.timeoutSeconds) || e.timeoutSeconds < .05 || e.timeoutSeconds > 1) return false;
+            }
+            foreach (var group in new[] {batch.wheels, batch.rcs})
+            foreach (var a in group)
+            {
+                if (a == null || string.IsNullOrWhiteSpace(a.name) ||
+                    !names.Add(PyLoNMotorNames.Sanitize(a.name, "actuator")) ||
+                    !SameBatchIdentity(batch, a.vesselId, a.controllerId, a.leaseId, a.sequence) ||
+                    !IsFinite(a.timeoutSeconds) || a.timeoutSeconds < .05 || a.timeoutSeconds > 1) return false;
+                if (group == batch.wheels)
+                {
+                    if (a.actuatorType != "wheel" || !IsFinite(a.targetAngularVelocity) || !IsFinite(a.steeringAngle) ||
+                        !IsFinite(a.maxDriveTorque) || a.maxDriveTorque < 0 || a.maxDriveTorque > 1e8 ||
+                        a.driveMode < 0 || a.driveMode > 2 || !IsFinite(a.driveEffort) || Math.Abs(a.driveEffort)>1e8 ||
+                        !IsFinite(a.brake) || a.brake < 0 || a.brake > 1) return false;
+                }
+                else if (a.actuatorType != "rcs" || !IsFinite(a.thrustLimit) || a.thrustLimit < 0) return false;
             }
             var s = batch.separation;
             return !batch.hasSeparation || (s != null && s.actuatorType == "separation" && s.separate &&

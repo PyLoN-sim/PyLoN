@@ -1,5 +1,5 @@
 """ROS adaptation of complete flight observations."""
-from pylon_interfaces.msg import ControlSnapshot, FlightState, EngineState, SeparationState
+from pylon_interfaces.msg import ControlSnapshot, FlightState, EngineState, SeparationState, WheelState, RcsState
 from ..observations import observation_fields, control_snapshot_from_packet
 from ..flight_packets import flight_state_from_packet, VECTORS
 from ..vehicle_packets import actuator_state_from_packet
@@ -24,6 +24,48 @@ def flight_message(packet, stamp):
 
 def actuator_message(packet, stamp, kind):
     values = actuator_state_from_packet(packet)
+    if kind in ('wheel', 'rcs'):
+        state, name = values, values['name']
+        if kind == "wheel":
+            message = WheelState()
+            message.header.stamp = stamp
+            message.header.frame_id = "base_link"
+            message.id = name
+            message.name = name
+            message.enabled = bool(state.get("enabled", False))
+            message.grounded = bool(state.get("grounded", False))
+            message.angular_position = state["angularPosition"]
+            message.angular_velocity = state["angularVelocity"]
+            message.steering_angle = state["steeringAngle"]
+            message.drive_torque = state["driveTorque"]
+            message.brake_torque = state["brakeTorque"]
+            message.slip = state["slip"]
+            message.max_drive_torque = state["maxDriveTorque"]
+            message.vessel_id = packet["vesselId"]
+            message.wheel_count = state["wheelCount"]
+            message.radius = state["radius"]
+            message.rolling_sign = state["rollingSign"]
+            message.steering_sign = state["steeringSign"]
+            message.steering_enabled = bool(state.get("steeringEnabled", False))
+            message.max_steering_angle = state["maxSteeringAngle"]
+            for field, key in (("position", "position"), ("body_min", "bodyMin"), ("body_max", "bodyMax")):
+                point = getattr(message, field)
+                point.x, point.y, point.z = state[key]
+            return message
+        if kind == "rcs":
+            message = RcsState()
+            message.header.stamp = stamp
+            message.header.frame_id = "base_link"
+            message.id = name
+            message.name = name
+            message.enabled = bool(state.get("enabled", False))
+            message.active = bool(state.get("active", False))
+            message.flameout = bool(state.get("flameout", False))
+            message.thrust = state["thrust"]
+            message.max_thrust = state["maxThrust"]
+            message.thrust_limit = state["thrustLimit"]
+            message.command_active = bool(state.get("commandActive", False))
+            return message
     message = EngineState() if kind == 'engine' else SeparationState()
     message.header.stamp, message.header.frame_id = stamp, 'base_link'
     fill_identity(message, packet)
@@ -53,13 +95,16 @@ class SnapshotService:
         if self.publisher is None:
             return
         try:
-            flight, engines, separations = control_snapshot_from_packet(packet)
+            flight, engines, separations, wheels, rcs = control_snapshot_from_packet(packet, extended=True)
             key = (packet['runtimeInstance'], packet['runtimeEpoch'])
             sequence = packet['observationSequence']
             if self.latest is not None and self.latest[0] == key and sequence <= self.latest[1]:
                 return
             stamp = self.bridge.flight.stamp_for_universal_time(flight['universalTime'])
             message = ControlSnapshot(flight=flight_message(flight, stamp),
+                physics_step=packet.get('physicsStep', 0),
+                wheels=[actuator_message(value, stamp, 'wheel') for value in wheels],
+                rcs=[actuator_message(value, stamp, 'rcs') for value in rcs],
                 engines=[actuator_message(value, stamp, 'engine') for value in engines],
                 separations=[actuator_message(value, stamp, 'separation') for value in separations])
             message.header = message.flight.header
