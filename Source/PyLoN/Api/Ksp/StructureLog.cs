@@ -33,6 +33,7 @@ namespace PyLoN
             var prefix = string.Format(Inv, "{0:R}\t{1}\t{2}\t{3:N}\t", ut, PyLoNSessionPublisher.Step, generation, v.id);
             var inertia = new double[3,3];
             var seen = new HashSet<Rigidbody>();
+            int sleeping = 0, kinematic = 0;
             void Row(Part p, string kind, string key, Vector3 pos, Vector3 dir, double value, double limit)
             {
                 stream.Write(prefix);
@@ -51,6 +52,9 @@ namespace PyLoN
                 var rb = p.rb;
                 if (rb != null && seen.Add(rb))
                 {
+                    // Observation only. Never wake a body or change its constraints.
+                    if (rb.IsSleeping()) sleeping++;
+                    if (rb.isKinematic) kinematic++;
                     var r = B(rb.worldCenterOfMass-com);
                     var q = rb.rotation * rb.inertiaTensorRotation;
                     var axes = new[]{B(q*Vector3.right), B(q*Vector3.up), B(q*Vector3.forward)};
@@ -96,6 +100,14 @@ namespace PyLoN
                 }
             }
             for (int i=0;i<3;i++) Row(v.rootPart, "inertia", i.ToString(), new Vector3((float)inertia[i,0], (float)inertia[i,1], (float)inertia[i,2]), Vector3.zero, seen.Count, 0);
+            var root = v.rootPart.rb;
+            if (root != null && seen.Contains(root))
+            {
+                Row(v.rootPart, "rigidbody_status", "sleeping", Vector3.zero, Vector3.zero, sleeping, seen.Count);
+                Row(v.rootPart, "rigidbody_status", "kinematic", Vector3.zero, Vector3.zero, kinematic, seen.Count);
+                Row(v.rootPart, "rigidbody_status", "root_sleeping", Vector3.zero, Vector3.zero, root.IsSleeping() ? 1 : 0, 1);
+                Row(v.rootPart, "rigidbody_status", "root_kinematic", Vector3.zero, Vector3.zero, root.isKinematic ? 1 : 0, 1);
+            }
             stream.Flush();
             Live.Flush(v, ut);
         }

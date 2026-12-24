@@ -165,3 +165,16 @@ disabled interface or lost UDP packets may produce no result. Stop on a
 missing or mismatched receipt, check the simulator and re-establish the
 session before proceeding. Never retry blindly or combine a pending batch
 with `ADVANCE`, `RESUME` or a second control source.
+
+## Rigidbody diagnostics
+
+The structure stream records `rigidbody_status` entries when a physical root
+is present. For `sleeping` and `kinematic`, `value` is the number of unique
+Unity rigidbodies reporting that flag and `limit` is the total body count.
+Both flags may be true for the same body. The corresponding `root_sleeping`
+and `root_kinematic` keys give the root's individual flags with a limit of one.
+All four rows carry the root part ID. Vector fields are unused.
+`pylon_bridge.laboratory.rigidbody_status(state)` returns the counts and
+root flags, or `None` if the data is absent. Missing data never means zero.
+These read-only observations do not wake bodies or change constraints.
+Use the fixed-step wheel log and controller telemetry for support checks.

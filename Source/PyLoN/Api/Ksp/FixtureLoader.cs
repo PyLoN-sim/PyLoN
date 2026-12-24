@@ -1,4 +1,4 @@
-// Optional local KSP 1.12.5 fixture loader. No network ports or flight controls.
+// Optional local KSP 1.12.5 fixture loader. Flight controls retain normal lease checks.
 // Only enabled in a test copy launched with -pylonExperiment and for the PyLoNLab sandbox.
 using System;
 using System.Collections;

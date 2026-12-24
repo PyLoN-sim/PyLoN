@@ -154,3 +154,41 @@ class ContactWindow:
         if len(self._seen) > self.capacity:
             del self._seen[next(iter(self._seen))]
         return True
+
+
+@dataclass(frozen=True)
+class RigidbodyStatus:
+    root_part: int
+    bodies: int
+    sleeping: int
+    kinematic: int
+    root_sleeping: bool
+    root_kinematic: bool
+
+
+def rigidbody_status(state):
+    """Unity sleep and kinematic counts from a single StructureState.
+
+    A missing root body or an older plugin yields None. The two counts can
+    overlap. This diagnostic is neither proof of support nor a control input.
+    """
+    items = [e for e in state.entries if e.kind == "rigidbody_status"]
+    if not items:
+        return None
+    fields = {e.key:e for e in items}
+    if len(items)!=4 or set(fields)!={"sleeping","kinematic","root_sleeping","root_kinematic"}:
+        raise ValueError("incomplete or duplicate rigidbody status")
+    count = fields["sleeping"].limit
+    root = items[0].part
+    if (not root or not math.isfinite(count) or not 1 <= count <= 2**31-1 or count != int(count)):
+        raise ValueError("invalid rigidbody count or root")
+    for k, e in fields.items():
+        limit = 1 if k.startswith("root_") else count
+        if (e.part != root or e.limit != limit or not 0 <= e.value <= limit or e.value != int(e.value)):
+            raise ValueError("invalid rigidbody status")
+    for k in ("sleeping","kinematic"):
+        if not 0 <= fields[k].value - fields["root_"+k].value <= count - 1:
+            raise ValueError("inconsistent root state")
+    return RigidbodyStatus(root, int(count), int(fields["sleeping"].value),
+                           int(fields["kinematic"].value), bool(fields["root_sleeping"].value),
+                           bool(fields["root_kinematic"].value))
