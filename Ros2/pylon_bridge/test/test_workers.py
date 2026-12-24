@@ -32,6 +32,13 @@ class WorkerTest(unittest.TestCase):
         self.assertIn(f"-pylon-statePort={a.state}", a.ksp_args())
         self.assertIn(str(a.command), a.bridge_args("localhost"))
 
+    def test_consumed_load_is_a_historical_record(self):
+        (self.a.queue / "20261224T0203041234567Z.request").write_text("Lab-old")
+        check_workers([self.a], check_ports=False)
+        self.a.request("load", "Lab-S")
+        with self.assertRaises(ValueError):
+            check_workers([self.a], check_ports=False)
+
     def test_exclusive_queue(self):
         a = self.a
         a.request("time", "pause")

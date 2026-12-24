@@ -127,7 +127,8 @@ def check_workers(workers, *, check_ports=True):
             if any(p.is_relative_to(q) or q.is_relative_to(p) for q in directories):
                 raise ValueError("overlapping worker paths")
             directories.append(p)
-        if any(w.queue.glob("*.request")) or any(w.output.iterdir()):
+        requests = ("load", "save", "quit", "inspect", "time")
+        if any((w.queue / (k + ".request")).exists() for k in requests) or any(w.output.iterdir()):
             raise ValueError("expected an idle queue and fresh log directory")
     if not names:
         raise ValueError("empty worker plan")

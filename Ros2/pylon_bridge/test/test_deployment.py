@@ -70,4 +70,3 @@ class TestRootSeparation(unittest.TestCase):
             self.after = state(2, entries)
             with self.subTest(entries=entries), self.assertRaises(ValueError):
                 self.confirm()
-
