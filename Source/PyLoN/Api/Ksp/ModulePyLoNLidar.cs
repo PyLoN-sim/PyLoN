@@ -292,7 +292,7 @@ namespace PyLoN
 
         private void SendFlightTopicInactive()
         {
-            if (!flightTopicActive)
+            if (!flightTopicActive || Planetarium.fetch == null)
             {
                 return;
             }

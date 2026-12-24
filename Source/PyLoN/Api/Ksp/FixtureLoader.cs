@@ -207,6 +207,12 @@ namespace PyLoN
             }
             yield return new WaitForSecondsRealtime(1.2f);
             var v = FlightGlobals.ActiveVessel;
+            if (v == null || v.packed || !HighLogic.LoadedSceneIsFlight || HighLogic.SaveFolder != Folder)
+            {
+                busy = false;
+                Debug.LogError("[PyLoNLab] Lost fixture during initialization");
+                yield break;
+            }
             var init = Path.Combine(KSPUtil.ApplicationRootPath, "saves", Folder, file + ".initial");
             if (File.Exists(init))
             {

@@ -41,7 +41,8 @@ namespace PyLoN
 
         private void WarnUdpThrottled(string message)
         {
-            var now = Planetarium.GetUniversalTime();
+            // Planetarium may already be gone when the final inactive packet fails.
+            var now = (double)Time.realtimeSinceStartup;
             if (now - lastUdpWarningTime < 5.0)
             {
                 return;
