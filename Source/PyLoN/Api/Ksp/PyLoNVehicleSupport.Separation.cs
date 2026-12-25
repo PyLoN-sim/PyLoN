@@ -112,6 +112,7 @@ namespace PyLoN
                 // repeated after the bridge has received the new session heartbeat.
                 RuntimeSession.Observe();
                 DeploymentJournal.Mark("separation_returned", result.ControllerId, result.Sequence, operation);
+                PyLoNSessionPublisher.AnnounceTransition();
                 SendSeparationResult(result);
                 nextManifestTime = 0f;
                 if (actuatorTelemetry != null) actuatorTelemetry.Reset();

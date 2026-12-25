@@ -10,13 +10,36 @@ namespace PyLoN
     {
         private readonly UdpClient client = new UdpClient();
         private float nextSend;
+        private static PyLoNSessionPublisher current;
+        private long lastAttempt = -1;
+        void Awake() { current = this; }
+
+        // The receiver opens a generation only on a heartbeat. Announce an
+        // observed cut before sending structure data under its new envelope.
+        // Do this after RuntimeSession.Observe returns and invalidates the old
+        // lease, never inside its Changed callbacks.
+        internal static void AnnounceTransition()
+        {
+            var owner = current;
+            if (owner != null && owner.isActiveAndEnabled && RuntimeSession.Available &&
+                owner.lastAttempt != RuntimeSession.Generation)
+                owner.PublishHeartbeat();
+        }
+
         private static long heartbeat;
         public static long Step { get; private set; }
         void FixedUpdate() { Step++; }
         public void Update()
         {
             RuntimeSession.Observe();
-            if (Time.realtimeSinceStartup < nextSend) return;
+            if (Time.realtimeSinceStartup < nextSend && lastAttempt == RuntimeSession.Generation) return;
+            PublishHeartbeat();
+        }
+
+        private void PublishHeartbeat()
+        {
+            // Throttle retries even when the UDP target is unreachable.
+            lastAttempt = RuntimeSession.Generation;
             nextSend = Time.realtimeSinceStartup + 0.1f;
             try
             {
@@ -35,7 +58,11 @@ namespace PyLoN
             }
             catch (Exception ex) { Debug.LogWarning("[PyLoN] Session transport: " + ex.Message); }
         }
-        public void OnDestroy() { client.Close(); }
+        public void OnDestroy()
+        {
+            if (current == this) current = null;
+            client.Close();
+        }
         [Serializable] private sealed class SessionPacket
         {
             public string type, vesselId, vesselName;

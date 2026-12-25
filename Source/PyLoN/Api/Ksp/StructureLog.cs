@@ -26,6 +26,8 @@ namespace PyLoN
         internal void Sample(Vessel v, double ut)
         {
             if (ut < next && generation == RuntimeSession.Generation) return;
+            RuntimeSession.Observe();
+            if (v == FlightGlobals.ActiveVessel) PyLoNSessionPublisher.AnnounceTransition();
             next = ut + 0.1;
             generation = RuntimeSession.Generation;
             frame = v.ReferenceTransform;

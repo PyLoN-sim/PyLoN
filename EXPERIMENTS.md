@@ -178,3 +178,14 @@ All four rows carry the root part ID. Vector fields are unused.
 root flags, or `None` if the data is absent. Missing data never means zero.
 These read-only observations do not wake bodies or change constraints.
 Use the fixed-step wheel log and controller telemetry for support checks.
+
+## Session change ordering
+
+A generation change now triggers a heartbeat without waiting for the next
+normal 100 ms interval. On a separation PyLoN first observes the new session
+and releases the old lease. The publisher attempts the announcement before
+the separation receipt and again checks its generation before the structure
+sample. The normal interval still applies to retries within the same
+generation. UDP delivery or ordering is never guaranteed. Earlier data
+packets cannot open a session. The bridge still requires a matching session
+heartbeat, and a new lease requires the controller's own target checks.
